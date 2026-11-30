@@ -20,6 +20,7 @@ const routePrefixes = {
   'order.routes.ts': '/orders',
   'dashboard.routes.ts': '/dashboard',
   'report.routes.ts': '/reports',
+  'review.routes.ts': '/reviews',
   'webhook.routes.ts': '/webhooks',
 };
 

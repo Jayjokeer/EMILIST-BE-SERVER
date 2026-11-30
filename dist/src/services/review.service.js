@@ -351,8 +351,10 @@ const normalizeBusinessReview = (review) => {
     };
 };
 exports.normalizeBusinessReview = normalizeBusinessReview;
-const fetchReviewForProduct = async (productId, page = 1, limit = 4, search) => {
-    const skip = (page - 1) * limit;
+const fetchReviewForProduct = async (productId, page = 1, limit = 4, search, sortBy = "newest") => {
+    const pageNumber = Math.max(1, Number(page) || 1);
+    const limitNumber = Math.min(50, Math.max(1, Number(limit) || 10));
+    const skip = (pageNumber - 1) * limitNumber;
     const matchStage = { productId: new mongoose_1.default.Types.ObjectId(productId) };
     // If search param is provided, filter reviews by comment
     if (search) {
@@ -377,9 +379,9 @@ const fetchReviewForProduct = async (productId, page = 1, limit = 4, search) => 
                     },
                 ],
                 reviews: [
-                    { $sort: { createdAt: -1 } },
+                    { $sort: sortBy === "mostRelevant" ? { helpfulCount: -1, createdAt: -1 } : { createdAt: -1 } },
                     { $skip: skip },
-                    { $limit: limit },
+                    { $limit: limitNumber },
                     {
                         $lookup: {
                             from: "users",
@@ -395,11 +397,15 @@ const fetchReviewForProduct = async (productId, page = 1, limit = 4, search) => 
                             rating: 1,
                             comment: 1,
                             helpfulCount: 1,
+                            notHelpfulCount: 1,
                             helpfulUsers: 1,
+                            notHelpfulUsers: 1,
                             createdAt: 1,
+                            updatedAt: 1,
                             "user._id": 1,
                             "user.firstName": 1,
                             "user.lastName": 1,
+                            "user.userName": 1,
                             "user.displayImage": 1,
                         },
                     },
@@ -408,8 +414,8 @@ const fetchReviewForProduct = async (productId, page = 1, limit = 4, search) => 
         },
         {
             $project: {
-                averageRating: { $round: [{ $arrayElemAt: ["$stats.averageRating", 0] }, 1] },
-                numberOfRatings: { $arrayElemAt: ["$stats.numberOfRatings", 0] },
+                averageRating: { $round: [{ $ifNull: [{ $arrayElemAt: ["$stats.averageRating", 0] }, 0] }, 1] },
+                numberOfRatings: { $ifNull: [{ $arrayElemAt: ["$stats.numberOfRatings", 0] }, 0] },
                 ratingDistribution: {
                     5: { $ifNull: [{ $arrayElemAt: ["$stats.fiveStar", 0] }, 0] },
                     4: { $ifNull: [{ $arrayElemAt: ["$stats.fourStar", 0] }, 0] },

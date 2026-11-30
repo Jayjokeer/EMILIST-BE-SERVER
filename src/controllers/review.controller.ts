@@ -9,7 +9,7 @@ export const fetchReviewDetailsController = catchAsync(async (req: Request, res:
   const { page = 1, limit = 10, sortBy = "newest" } = req.query;
   const data = await reviewDetailsService.fetchReviewDetails(
     type as reviewDetailsService.ReviewTargetType,
-    targetId,
+    String(targetId),
     Number(page),
     Number(limit),
     sortBy as reviewDetailsService.ReviewSort,

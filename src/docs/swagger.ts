@@ -48,6 +48,10 @@ Endpoints marked as \`multipart/form-data\` expect the file(s) under the field
       description: "Business/expert profiles - the marketplace listings behind the \"Hire experts\" screen.",
     },
     {
+      name: "Reviews",
+      description: "Normalized review summaries and paginated comments for job owners, experts and materials.",
+    },
+    {
       name: "Materials",
       description: "Product/material listings - the marketplace listings behind the \"Explore materials\" screen.",
     },
