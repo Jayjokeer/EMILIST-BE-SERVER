@@ -155,6 +155,14 @@ const jobSchema = new mongoose_1.default.Schema({
     isRequestForQuote: { type: Boolean, default: false },
     pausedDate: { type: Date },
     isClosed: { type: Boolean, default: false },
+    isRecurring: { type: Boolean, default: false },
+    recurringJobId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'RecurringJob' },
+    cancellation: {
+        reason: { type: String },
+        previousStatus: { type: String, enum: jobs_enum_1.JobStatusEnum },
+        cancelledBy: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Users' },
+        cancelledAt: { type: Date },
+    },
     contractCloseReminderLastSentAt: { type: Date },
     contractCloseReminderCount: { type: Number, default: 0 },
     review: {

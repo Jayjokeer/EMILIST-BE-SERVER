@@ -58,6 +58,14 @@ export interface IJob {
     userName?: string; 
     isRequestForQuote?: boolean; 
     isClosed?: boolean;
+    isRecurring?: boolean;
+    recurringJobId?: mongoose.Types.ObjectId;
+    cancellation?: {
+      reason: string;
+      previousStatus: JobStatusEnum;
+      cancelledBy: mongoose.Types.ObjectId | string;
+      cancelledAt: Date;
+    };
     contractCloseReminderLastSentAt?: Date;
     contractCloseReminderCount?: number;
     review?: any;
@@ -148,6 +156,7 @@ export interface IUpdateJob {
 
   export interface IRecurringJob {
     jobId: mongoose.Types.ObjectId;            
+    isActive?: boolean;
     frequency: FrequencyEnum;    
     startDate: Date;                              
     endDate: Date;                                

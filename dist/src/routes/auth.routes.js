@@ -86,7 +86,8 @@ router.get('/google/callback', (req, res, next) => {
 }, authController.googleRedirectController);
 router.route("/add-click").patch(current_user_1.optionalUserAuth, authController.countClicksController);
 router.route("/subscribe-newsletter").post(authController.subscribeNewsLetterController);
-router.route("/user-details/:userId").get(authController.getUserDetailsController);
+router.route("/user-details/:userId/reviews").get(auth_validation_1.validatePublicUserId, auth_validation_1.validatePublicUserReviewsQuery, authController.getUserReviewsController);
+router.route("/user-details/:userId").get(auth_validation_1.validatePublicUserId, authController.getUserDetailsController);
 //Protected routes
 router.get("/log-out", current_user_1.userAuth, authController.logoutController);
 router.post("/log-out", current_user_1.userAuth, authController.logoutController);

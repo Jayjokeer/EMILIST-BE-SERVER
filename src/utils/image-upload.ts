@@ -212,6 +212,17 @@ export const parseBusinessOnboarding = (
   }
 };
 
+export const parseBusinessUpdate = (req: Request, res: Response, next: NextFunction) => {
+  try {
+    for (const field of ['certification', 'membership', 'insurance', 'renderedServices', 'coverageArea']) {
+      if (typeof req.body[field] === 'string') req.body[field] = JSON.parse(req.body[field]);
+    }
+    next();
+  } catch {
+    return res.status(400).json({ message: 'Invalid JSON in business update fields' });
+  }
+};
+
 /**
  * Parses JSON-stringified fields sent via multipart/form-data for the JOB endpoints.
  *

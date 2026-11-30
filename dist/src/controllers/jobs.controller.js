@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fetchAllRecurringJobsController = exports.createRecurringJobController = exports.jobLeadsController = exports.muteJobController = exports.projectAnalyticsController = exports.fetchProjectCountsController = exports.fetchJobCountsController = exports.reviewJobOwnerController = exports.closeContractController = exports.jobAnalyticsController = exports.updateMilestonePaymentController = exports.acceptQuoteController = exports.postQuoteController = exports.requestForQuoteController = exports.rejectMilestoneController = exports.updateMilestoneStatusController = exports.fetchApplicationByStatusController = exports.fetchUserAppliedJobsController = exports.acceptDirectJobController = exports.deleteFileController = exports.fetchJobByStatusController = exports.jobStatusController = exports.updateJobController = exports.delistJobController = exports.listJobController = exports.markApplicationAttentionViewedController = exports.markJobAttentionViewedController = exports.respondToCounterBidController = exports.counterBidController = exports.fetchApplicationByIdController = exports.fetchJobApplicantsController = exports.deleteJobController = exports.deleteJobApplicationController = exports.applyForJobController = exports.unlikeJobController = exports.fetchLikedJobsController = exports.likeJobController = exports.fetchSingleJobController = exports.allJobsController = exports.allUserJobController = exports.createJobController = void 0;
+exports.fetchAllRecurringJobsController = exports.convertJobToRecurringController = exports.createRecurringJobController = exports.jobLeadsController = exports.muteJobController = exports.projectAnalyticsController = exports.fetchProjectCountsController = exports.fetchJobCountsController = exports.reviewJobOwnerController = exports.closeContractController = exports.jobAnalyticsController = exports.updateMilestonePaymentController = exports.acceptQuoteController = exports.postQuoteController = exports.requestForQuoteController = exports.rejectMilestoneController = exports.updateMilestoneStatusController = exports.fetchApplicationByStatusController = exports.fetchUserAppliedJobsController = exports.acceptDirectJobController = exports.deleteFileController = exports.fetchJobByStatusController = exports.jobStatusController = exports.updateJobController = exports.delistJobController = exports.listJobController = exports.markApplicationAttentionViewedController = exports.markJobAttentionViewedController = exports.respondToCounterBidController = exports.counterBidController = exports.fetchApplicationByIdController = exports.fetchJobApplicantsController = exports.cancelJobController = exports.deleteJobController = exports.deleteJobApplicationController = exports.applyForJobController = exports.unlikeJobController = exports.fetchLikedJobsController = exports.likeJobController = exports.fetchSingleJobController = exports.allJobsController = exports.allUserJobController = exports.createJobController = void 0;
 const http_status_codes_1 = require("http-status-codes");
 const error_handler_1 = require("../errors/error-handler");
 const success_response_1 = require("../helpers/success-response");
@@ -430,6 +430,58 @@ exports.deleteJobController = (0, error_handler_1.catchAsync)(async (req, res) =
     }
     await jobService.deleteJobById(jobId, userId);
     (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, "Job deleted successfully");
+});
+exports.cancelJobController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const userId = String(req.user.id ?? req.user._id);
+    const { jobId } = req.params;
+    const { reason } = req.body;
+    const job = await jobService.fetchJobById(jobId);
+    if (!job)
+        throw new error_1.NotFoundError("Job not found!");
+    if (String(job.userId) !== userId) {
+        throw new error_1.ForbiddenError("Only the job owner can cancel this job");
+    }
+    const blockReason = jobService.jobCancellationBlockReason(job);
+    if (blockReason)
+        throw new error_1.BadRequestError(blockReason);
+    if (await jobService.hasBlockingJobTransaction(jobId)) {
+        throw new error_1.BadRequestError("A payment for this job is pending, processing, or completed; contact support before cancelling");
+    }
+    const previousStatus = job.status;
+    const acceptedProject = job.acceptedApplicationId
+        ? await projectService.fetchProjectById(String(job.acceptedApplicationId))
+        : null;
+    job.status = jobs_enum_1.JobStatusEnum.cancelled;
+    job.isListed = false;
+    job.cancellation = {
+        reason,
+        previousStatus,
+        cancelledBy: userId,
+        cancelledAt: new Date(),
+    };
+    await job.save();
+    if (job.isRecurring || job.recurringJobId) {
+        await jobService.deactivateRecurringJobBySourceJob(jobId);
+    }
+    await project_model_1.default.updateMany({ job: job._id, status: { $nin: [project_enum_1.ProjectStatusEnum.completed, project_enum_1.ProjectStatusEnum.cancelled] } }, { $set: { status: project_enum_1.ProjectStatusEnum.cancelled } });
+    if (acceptedProject?.user) {
+        try {
+            await notificationService.createNotification({
+                userId: acceptedProject.user,
+                title: "Job cancelled",
+                message: `${job.title || "A job"} was cancelled by the job owner. Reason: ${reason}`,
+                type: notification_enum_1.NotificationTypeEnum.job,
+                resourceId: String(job._id),
+                action: "job_cancelled",
+                metadata: { jobId: String(job._id), reason },
+            });
+        }
+        catch (error) {
+            console.error(`Could not create cancellation notification for job ${job._id}:`, error);
+        }
+    }
+    const data = await jobService.fetchJobByIdWithDetails(jobId, 1, 5, userId);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.fetchJobApplicantsController = (0, error_handler_1.catchAsync)(async (req, res) => {
     const userId = req.user.id;
@@ -1542,27 +1594,16 @@ exports.jobLeadsController = (0, error_handler_1.catchAsync)(async (req, res) =>
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.createRecurringJobController = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const { jobId, frequency, startDate, endDate, reminderDates } = req.body;
-    let jobDetails;
-    let appliedUser;
-    if (jobId) {
-        jobDetails = await jobService.fetchJobByIdWithUserId(jobId);
-        if (!jobDetails) {
-            throw new error_1.NotFoundError("Job not found");
-        }
-        appliedUser = jobDetails.acceptedApplicationId._id;
-    }
-    else {
-        jobDetails = req.body;
-        appliedUser = req.body.artisan;
-        const files = req.files;
-        if (files && files.length > 0) {
-            const fileObjects = files.map((file) => ({
-                id: new mongoose_1.default.Types.ObjectId(),
-                url: file.path,
-            }));
-            jobDetails.jobFiles = fileObjects;
-        }
+    const { frequency, startDate, endDate, reminderDates } = req.body;
+    const jobDetails = req.body;
+    const appliedUser = req.body.artisan;
+    const files = req.files;
+    if (files && files.length > 0) {
+        const fileObjects = files.map((file) => ({
+            id: new mongoose_1.default.Types.ObjectId(),
+            url: file.path,
+        }));
+        jobDetails.jobFiles = fileObjects;
     }
     const user = await authService.findUserByEmailOrUserNameDirectJob(appliedUser);
     if (!user)
@@ -1598,9 +1639,65 @@ exports.createRecurringJobController = (0, error_handler_1.catchAsync)(async (re
     const recurringJob = await jobService.createRecurringJob(recurringPayload);
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.CREATED, recurringJob);
 });
+exports.convertJobToRecurringController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const { jobId } = req.params;
+    const { frequency, startDate, endDate, reminderDates } = req.body;
+    const job = await jobService.fetchJobByIdWithUserId(jobId);
+    if (!job)
+        throw new error_1.NotFoundError('Job not found');
+    if (String(job.userId) !== String(req.user._id)) {
+        throw new error_1.ForbiddenError('You can only convert a job that you own');
+    }
+    if ([jobs_enum_1.JobStatusEnum.draft, jobs_enum_1.JobStatusEnum.in_review, jobs_enum_1.JobStatusEnum.cancelled].includes(job.status)) {
+        throw new error_1.BadRequestError(`A job with status ${job.status} cannot be converted to a recurring job`);
+    }
+    const assignedArtisanId = job.acceptedApplicationId?.user?._id || job.acceptedApplicationId?.user;
+    if (!assignedArtisanId) {
+        throw new error_1.BadRequestError('The job must have an accepted artisan before it can become recurring');
+    }
+    const existingPlan = await jobService.fetchRecurringJobBySourceJob(jobId);
+    if (existingPlan)
+        throw new error_1.BadRequestError('This job is already recurring');
+    const normalizedStartDate = new Date(startDate);
+    const normalizedEndDate = new Date(endDate);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (normalizedStartDate < today)
+        throw new error_1.BadRequestError('Start date cannot be in the past');
+    const nextMaintenanceDate = (0, utility_1.calculateNextMaintenanceDate)(normalizedStartDate, frequency);
+    if (nextMaintenanceDate > normalizedEndDate) {
+        throw new error_1.BadRequestError('The recurrence end date must include at least one maintenance occurrence');
+    }
+    const recurringJob = await jobService.createRecurringJob({
+        jobId: job._id,
+        frequency,
+        startDate: normalizedStartDate,
+        endDate: normalizedEndDate,
+        nextMaintenanceDate,
+        childJobs: [],
+        reminderDates: (reminderDates || []).map((item) => ({
+            day: new Date(item.day).toISOString().slice(0, 10),
+            reminded: false,
+        })),
+    });
+    try {
+        job.isRecurring = true;
+        job.recurringJobId = recurringJob._id;
+        await job.save();
+    }
+    catch (error) {
+        await recurringJob.deleteOne();
+        throw error;
+    }
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.CREATED, {
+        sourceJobId: job._id,
+        isRecurring: true,
+        recurringJob,
+        assignedArtisanId,
+    });
+});
 exports.fetchAllRecurringJobsController = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const userId = req.user.id;
-    console.log(userId);
+    const userId = req.user._id;
     const limit = req.query.limit ? Number(req.query.limit) : 10;
     const page = req.query.page ? Number(req.query.page) : 1;
     const { totalJobs, jobs } = await jobService.fetchAllRecurringJobs(userId, limit, page);

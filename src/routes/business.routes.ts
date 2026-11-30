@@ -1,13 +1,13 @@
 import { Router, Request, Response } from "express";
 import * as businesController from "../controllers/business.controller";
 import { userAuth } from "../middlewares/current-user";
-import { multipleUpload, parseBusinessOnboarding, singleUpload, uploadBusinessImages } from "../utils/image-upload";
+import { multipleUpload, parseBusinessOnboarding, parseBusinessUpdate, singleUpload, uploadBusinessImages } from "../utils/image-upload";
 import { validateBusinessRegistration, validateBusinessReviewsQuery, validateBusinessUpdate, validateMarkBusinessReview, validateReviewBusiness } from "../validations/business.validation";
 
 const router = Router();
 
 router.route("/register-business").post(userAuth,uploadBusinessImages,parseBusinessOnboarding,validateBusinessRegistration,businesController.createBusinessProfileController);
-router.route("/update-business/:businessId").patch(userAuth,uploadBusinessImages,validateBusinessUpdate,businesController.updateBusinessController);
+router.route("/update-business/:businessId").patch(userAuth,uploadBusinessImages,parseBusinessUpdate,validateBusinessUpdate,businesController.updateBusinessController);
 router.route("/fetch-single-business/:businessId").get(businesController.fetchSingleBusinessController);
 router.route("/fetch-user-business").get(userAuth,businesController.fetchUserBusinessController);
 router.route("/delete-business/:businessId/image/:imageId").delete(userAuth,businesController.deleteBusinessImageController);

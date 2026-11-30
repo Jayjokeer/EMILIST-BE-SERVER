@@ -6,6 +6,11 @@ import { Types } from "mongoose";
 import { assertAllProfileFieldsPresent } from "../helpers/validation.helper";
 import {  NotFoundError } from "../errors/error";
 import { setupService } from "./business.service";
+import Project from "../models/project.model";
+import Jobs from "../models/jobs.model";
+import { ProjectStatusEnum } from "../enums/project.enum";
+import { JobStatusEnum } from "../enums/jobs.enum";
+import * as reviewService from "./review.service";
 
 
 export const findUserByEmail = async (email: string) => {
@@ -165,6 +170,79 @@ export const findUserWithoutPhoneNumberDetailsById = async (id: string)=>{
     createdAt: 0,
     updatedAt: 0,
   });
+};
+
+const publicUserFields = [
+  'firstName', 'middleName', 'lastName', 'userName', 'uniqueId', 'gender',
+  'languages', 'houseAddress', 'city', 'state', 'country', 'bio', 'level',
+  'membership', 'displayImage', 'isPrimeMember', 'isVerified',
+  'isProfileComplete', 'status', 'createdAt', 'updatedAt',
+].join(' ');
+
+export const fetchPublicUserDetails = async (id: string) => {
+  const user: any = await Users.findById(id).select(publicUserFields).lean();
+  if (!user) throw new NotFoundError('User not found');
+
+  const businesses: any[] = await Business.find({ userId: id })
+    .select('businessName uniqueId services address city state country businessAddress businessCity businessState businessCountry displayImage businessImages startingPrice rateUnit currency noticePeriod expertType isVerified yearFounded businessDescription')
+    .sort({ createdAt: -1 })
+    .lean();
+  const businessIds = businesses.map((business) => business._id);
+
+  const [completedJobsAsArtisan, completedJobsAsOwner, reviews] = await Promise.all([
+    Project.countDocuments({ user: id, status: ProjectStatusEnum.completed }),
+    Jobs.countDocuments({
+      userId: id,
+      $or: [{ status: JobStatusEnum.complete }, { isClosed: true }],
+    }),
+    reviewService.fetchReviewsForUser(id, businessIds, 1, 3, 'newest', 'all'),
+  ]);
+  const fullName = [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ').trim()
+    || user.userName
+    || null;
+  const experienceLevel = ({
+    one: 'apprentice',
+    two: 'junior',
+    three: 'intermediate',
+    four: 'senior',
+  } as Record<string, string>)[String(user.level)] || user.level || null;
+
+  return {
+    ...user,
+    fullName,
+    experienceLevel,
+    businesses,
+    businessesCount: businesses.length,
+    completedJobs: completedJobsAsArtisan,
+    completedJobsAsArtisan,
+    completedJobsAsOwner,
+    averageRating: reviews.averageRating,
+    totalReviews: reviews.totalReviews,
+    ratingDistribution: reviews.ratingDistribution,
+    ratingBreakdown: reviews.ratingBreakdown,
+    reviews: reviews.reviews,
+    reviewSummary: {
+      averageRating: reviews.averageRating,
+      averageCommunicationRating: reviews.averageCommunicationRating,
+      recommendationPercentage: reviews.recommendationPercentage,
+      totalReviews: reviews.totalReviews,
+      ratingDistribution: reviews.ratingDistribution,
+      ratingBreakdown: reviews.ratingBreakdown,
+    },
+  };
+};
+
+export const fetchPublicUserReviews = async (
+  id: string,
+  page: number,
+  limit: number,
+  sortBy: 'newest' | 'mostRelevant',
+  type: 'all' | 'expert' | 'job_owner',
+) => {
+  const user = await Users.findById(id).select('_id').lean();
+  if (!user) throw new NotFoundError('User not found');
+  const businessIds = await Business.find({ userId: id }).distinct('_id');
+  return reviewService.fetchReviewsForUser(id, businessIds, page, limit, sortBy, type);
 };
 
 export const deleteUser = async(userId: string)=>{

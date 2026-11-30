@@ -30,6 +30,7 @@ export interface ITransaction extends Document {
     durationType?: SubscriptionPeriodEnum;
     isSettled: boolean;
     verificationId?: any;
+    promotionId?: any;
     counterparty?: string;
     bankAccountId?: any;
     transferCode?: string;

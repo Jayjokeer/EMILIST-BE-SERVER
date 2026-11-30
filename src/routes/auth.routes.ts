@@ -3,7 +3,7 @@ import * as authController from "../controllers/auth.controller";
 import { optionalUserAuth, userAuth } from "../middlewares/current-user";
 import { multipleUpload, singleUpload } from "../utils/image-upload";
 import passport from "passport";
-import { validateAdminTriggeredPasswordReset, validateRegisterUser, validateLoginUser, validateVerifyEmail, validateForgetPassword, validateResetPassword, validateChangePassword, validateUpdateAccountDetails, validatePaymentForVerification, validateUpdateUser, validatePasswordOtp } from "../validations/auth.validation";
+import { validateAdminTriggeredPasswordReset, validateRegisterUser, validateLoginUser, validateVerifyEmail, validateForgetPassword, validateResetPassword, validateChangePassword, validateUpdateAccountDetails, validatePaymentForVerification, validateUpdateUser, validatePasswordOtp, validatePublicUserId, validatePublicUserReviewsQuery } from "../validations/auth.validation";
 import *  as paymentController from "../controllers/payment.controller";
 import { resolveFrontendOrigin } from "../utils/frontend-origin";
 
@@ -59,7 +59,8 @@ router.get('/google/callback', (req, res, next) => {
 }, authController.googleRedirectController);
 router.route("/add-click").patch(optionalUserAuth, authController.countClicksController);
 router.route("/subscribe-newsletter").post( authController.subscribeNewsLetterController);
-router.route("/user-details/:userId").get( authController.getUserDetailsController);
+router.route("/user-details/:userId/reviews").get(validatePublicUserId, validatePublicUserReviewsQuery, authController.getUserReviewsController);
+router.route("/user-details/:userId").get(validatePublicUserId, authController.getUserDetailsController);
 
 //Protected routes
 router.get("/log-out", userAuth, authController.logoutController);

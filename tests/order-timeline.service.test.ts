@@ -42,15 +42,15 @@ test("only a seller can dispatch a paid confirmed order", () => {
   assert.deepEqual(availableOrderActions(order, buyerId), []);
 });
 
-test("only the buyer can confirm delivery after dispatch", () => {
+test("only the seller can mark an order delivered after dispatch", () => {
   const order = {
     userId: buyerId,
     products: [{ merchantId: sellerId }],
     paymentStatus: OrderPaymentStatus.paid,
     deliveryStatus: OrderDeliveryStatus.outForDelivery,
   };
-  assert.deepEqual(availableOrderActions(order, buyerId), [OrderDeliveryStatus.delivered]);
-  assert.deepEqual(availableOrderActions(order, sellerId), []);
+  assert.deepEqual(availableOrderActions(order, sellerId), [OrderDeliveryStatus.delivered]);
+  assert.deepEqual(availableOrderActions(order, buyerId), []);
 });
 
 test("only the buyer can confirm receipt after delivery", () => {
@@ -77,6 +77,8 @@ test("received order timeline records the receipt timestamp", () => {
   assert.equal(steps[3].status, OrderDeliveryStatus.received);
   assert.equal(steps[3].isCurrent, true);
   assert.equal(steps[3].activatedAt?.toISOString(), receivedAt.toISOString());
+  assert.equal(steps[2].responsibleParty, "seller");
+  assert.equal(steps[3].responsibleParty, "buyer");
 });
 
 test("current delivery status exposes the time that status was activated", () => {

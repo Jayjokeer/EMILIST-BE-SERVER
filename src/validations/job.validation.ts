@@ -731,7 +731,9 @@ export const validateUpdateMilestonePayment= (req: Request, res: Response, next:
 
 export const validateRecurringJob = (req: Request, res: Response, next: NextFunction) => {
   const jobValidation = Joi.object({
-    jobId: Joi.string().optional(),
+    jobId: Joi.forbidden().messages({
+      'any.unknown': 'Use PATCH /jobs/{jobId}/convert-to-recurring to convert an existing job',
+    }),
    category: Joi.string().required().messages({
      'string.empty': 'Category is required',
    }),
@@ -821,3 +823,56 @@ export const validateRecurringJob = (req: Request, res: Response, next: NextFunc
  
    next();
  }
+
+export const validateConvertJobToRecurring = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    frequency: Joi.string().valid(...Object.values(FrequencyEnum)).required(),
+    startDate: Joi.date().iso().required(),
+    endDate: Joi.date().iso().greater(Joi.ref('startDate')).required().messages({
+      'date.greater': 'End date must be after start date',
+    }),
+    reminderDates: Joi.array().items(Joi.object({
+      day: Joi.date().iso().required(),
+    })).default([]),
+  });
+
+  const { error, value } = schema.validate(req.body, { abortEarly: false });
+  if (error) {
+    res.status(400).json({ errors: error.details.map(detail => detail.message) });
+    return;
+  }
+
+  const startDate = new Date(value.startDate);
+  const endDate = new Date(value.endDate);
+  const invalidReminder = value.reminderDates.some((item: any) => {
+    const day = new Date(item.day);
+    return day < startDate || day > endDate;
+  });
+  if (invalidReminder) {
+    res.status(400).json({ errors: ['Reminder dates must fall between startDate and endDate'] });
+    return;
+  }
+
+  req.body = value;
+  next();
+};
+
+export const validateCancelJob = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    reason: Joi.string().trim().min(5).max(1000).required().messages({
+      'string.empty': 'Cancellation reason is required',
+      'string.min': 'Cancellation reason must be at least 5 characters long',
+      'string.max': 'Cancellation reason cannot exceed 1000 characters',
+      'any.required': 'Cancellation reason is required',
+    }),
+  });
+
+  const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+  if (error) {
+    res.status(400).json({ errors: error.details.map((detail) => detail.message) });
+    return;
+  }
+
+  req.body = value;
+  next();
+};

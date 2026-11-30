@@ -6,6 +6,7 @@ import {
   validateAddBankAccount,
   validateCreateWallet,
   validateInitiateWalletFunding,
+  validateUpdateBankAccount,
   validateWalletOverview,
   validateWithdrawFunds,
 } from "../validations/wallet.validation";
@@ -21,6 +22,9 @@ router.route("/fetch-banks").get(userAuth, walletController.fetchBanksController
 router.route("/initiate-wallet-funding").post(userAuth, singleUpload, validateInitiateWalletFunding, walletController.initiateWalletFunding);
 router.route("/fetch-bank-accounts").get(userAuth, walletController.fetchBankAccountsController);
 router.route("/add-bank-account").post(userAuth, validateAddBankAccount, walletController.addBankAccountController);
+router.get("/bank-accounts/:bankAccountId", userAuth, walletController.fetchBankAccountController);
+router.patch("/bank-accounts/:bankAccountId", userAuth, validateUpdateBankAccount, walletController.updateBankAccountController);
+router.delete("/bank-accounts/:bankAccountId", userAuth, walletController.deleteBankAccountController);
 router.route("/withdraw-funds").post(userAuth, validateWithdrawFunds, walletController.withdrawFundsController);
 
 export { router as WalletRoute };

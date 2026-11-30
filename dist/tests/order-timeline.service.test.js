@@ -42,15 +42,15 @@ const sellerId = "64e1a2b3c4d5e6f7a8b9c0d2";
     strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, sellerId), [order_enum_1.OrderDeliveryStatus.outForDelivery]);
     strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, buyerId), []);
 });
-(0, node_test_1.default)("only the buyer can confirm delivery after dispatch", () => {
+(0, node_test_1.default)("only the seller can mark an order delivered after dispatch", () => {
     const order = {
         userId: buyerId,
         products: [{ merchantId: sellerId }],
         paymentStatus: order_enum_1.OrderPaymentStatus.paid,
         deliveryStatus: order_enum_1.OrderDeliveryStatus.outForDelivery,
     };
-    strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, buyerId), [order_enum_1.OrderDeliveryStatus.delivered]);
-    strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, sellerId), []);
+    strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, sellerId), [order_enum_1.OrderDeliveryStatus.delivered]);
+    strict_1.default.deepEqual((0, order_service_1.availableOrderActions)(order, buyerId), []);
 });
 (0, node_test_1.default)("only the buyer can confirm receipt after delivery", () => {
     const order = {
@@ -75,6 +75,8 @@ const sellerId = "64e1a2b3c4d5e6f7a8b9c0d2";
     strict_1.default.equal(steps[3].status, order_enum_1.OrderDeliveryStatus.received);
     strict_1.default.equal(steps[3].isCurrent, true);
     strict_1.default.equal(steps[3].activatedAt?.toISOString(), receivedAt.toISOString());
+    strict_1.default.equal(steps[2].responsibleParty, "seller");
+    strict_1.default.equal(steps[3].responsibleParty, "buyer");
 });
 (0, node_test_1.default)("current delivery status exposes the time that status was activated", () => {
     const updatedAt = (0, order_service_1.currentDeliveryStatusUpdatedAt)({

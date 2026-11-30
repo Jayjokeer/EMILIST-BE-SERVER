@@ -44,6 +44,7 @@ const utility_1 = require("../utils/utility");
 const authService = __importStar(require("../services/auth.service"));
 const templates_1 = require("../utils/templates");
 const send_email_1 = require("../utils/send_email");
+const jobs_enum_1 = require("../enums/jobs.enum");
 // cron.schedule('*/20 * * * * *', async () => {
 node_cron_1.default.schedule('0 0 * * *', async () => {
     console.log('Running daily recurring job check...');
@@ -63,12 +64,39 @@ node_cron_1.default.schedule('0 0 * * *', async () => {
                 console.log(`Original job ${recurring.jobId} not found. Skipping.`);
                 continue;
             }
+            const acceptedProject = originalJob.acceptedApplicationId;
+            const artisanId = acceptedProject?.user?._id || acceptedProject?.user;
+            if (!artisanId) {
+                console.log(`Original job ${recurring.jobId} has no accepted artisan. Skipping.`);
+                continue;
+            }
             const newJobData = { ...originalJob.toObject(), userId: originalJob.userId };
             delete newJobData._id;
+            delete newJobData.__v;
+            delete newJobData.createdAt;
+            delete newJobData.updatedAt;
+            delete newJobData.acceptedAt;
+            delete newJobData.pausedDate;
+            delete newJobData.review;
+            delete newJobData.recurringJobId;
+            newJobData.status = jobs_enum_1.JobStatusEnum.pending;
+            newJobData.type = jobs_enum_1.JobType.direct;
+            newJobData.isClosed = false;
+            newJobData.isRecurring = false;
+            newJobData.applications = [];
+            newJobData.acceptedApplicationId = undefined;
+            newJobData.milestones = (newJobData.milestones || []).map((milestone) => ({
+                timeFrame: milestone.timeFrame,
+                achievement: milestone.achievement,
+                amount: milestone.amount,
+                currency: milestone.currency,
+                status: jobs_enum_1.MilestoneEnum.pending,
+                paymentStatus: jobs_enum_1.MilestonePaymentStatus.unpaid,
+            }));
             const newJob = await jobService.createJob(newJobData);
             const projectPayload = {
                 job: newJob._id,
-                user: originalJob.acceptedApplicationId._id,
+                user: artisanId,
                 creator: originalJob.userId,
                 directJobStatus: 'pending',
             };
@@ -77,7 +105,7 @@ node_cron_1.default.schedule('0 0 * * *', async () => {
             newJob.acceptedApplicationId = String(newProject._id);
             await newJob.save();
             recurring.childJobs.push(newJob._id);
-            recurring.nextMaintenanceDate = (0, utility_1.calculateNextMaintenanceDate)(today, recurring.frequency);
+            recurring.nextMaintenanceDate = (0, utility_1.calculateNextMaintenanceDate)(recurring.nextMaintenanceDate, recurring.frequency);
             await recurring.save();
             console.log(`Created new job ${newJob._id} from recurring job ${recurring._id}`);
         }

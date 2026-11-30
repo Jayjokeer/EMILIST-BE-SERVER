@@ -51,4 +51,7 @@ router.route("/fetch-banks").get(current_user_1.userAuth, walletController.fetch
 router.route("/initiate-wallet-funding").post(current_user_1.userAuth, image_upload_1.singleUpload, wallet_validation_1.validateInitiateWalletFunding, walletController.initiateWalletFunding);
 router.route("/fetch-bank-accounts").get(current_user_1.userAuth, walletController.fetchBankAccountsController);
 router.route("/add-bank-account").post(current_user_1.userAuth, wallet_validation_1.validateAddBankAccount, walletController.addBankAccountController);
+router.get("/bank-accounts/:bankAccountId", current_user_1.userAuth, walletController.fetchBankAccountController);
+router.patch("/bank-accounts/:bankAccountId", current_user_1.userAuth, wallet_validation_1.validateUpdateBankAccount, walletController.updateBankAccountController);
+router.delete("/bank-accounts/:bankAccountId", current_user_1.userAuth, walletController.deleteBankAccountController);
 router.route("/withdraw-funds").post(current_user_1.userAuth, wallet_validation_1.validateWithdrawFunds, walletController.withdrawFundsController);

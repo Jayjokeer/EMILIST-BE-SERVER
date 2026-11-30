@@ -36,8 +36,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.createRecurringJob = exports.updateMilestone = exports.fetchJobLeads = exports.fetchAllLikedJobs = exports.fetchAllJobsAdmin = exports.fetchAllUserJobsAdmin = exports.fetchAllJobsForAdminDashboard = exports.projectAnalytics = exports.fetchProjectCounts = exports.fetchJobCount = exports.jobAnalytics = exports.formatJobAnalyticsResponse = exports.summarizeJobAnalyticsPeriod = exports.fetchUserApplications = exports.fetchUserJobApplications = exports.fetchJobByUserIdAndStatus = exports.setJobListing = exports.fetchJobApplicants = exports.deleteJobById = exports.deleteJobApplication = exports.unlikeJob = exports.fetchLikedJobs = exports.createJobLike = exports.ifLikedJob = exports.fetchJobByIdWithDetails = exports.fetchJobByIdWithUserId = exports.fetchJobById = exports.fetchAllJobs = exports.fetchAllUserJobs = exports.createJob = exports.buildListedLifecycleScope = exports.withJobsDisplayStatus = exports.withJobDisplayStatus = exports.resolveJobDisplayStatus = exports.milestonePaymentBreakdown = exports.attachMilestonePaymentReferences = exports.serializeMilestoneWithInvoiceDate = exports.rejectCompletedMilestone = exports.raiseMilestoneInvoice = exports.jobContractClosureSummary = exports.hasUnresolvedMilestoneDispute = exports.jobDisputeSummary = exports.areAllMilestonesCompletedAndPaid = exports.activateAcceptedApplication = exports.resolveJobLifecycleStatus = exports.calculateJobDueDate = exports.getJobLifecycleStartDate = exports.normalizeProjectStatus = exports.normalizeJobStatus = exports.resolveJobOwnerName = void 0;
-exports.fetchJobsByUserId = exports.jobCreatedAtSort = exports.buildVisibleJobsQuery = exports.fetchAllRecurringJobs = exports.activePendingJobs = exports.findRecurringJobsWithReminders = exports.findRecurringJobsDue = void 0;
+exports.fetchJobLeads = exports.fetchAllLikedJobs = exports.fetchAllJobsAdmin = exports.fetchAllUserJobsAdmin = exports.fetchAllJobsForAdminDashboard = exports.projectAnalytics = exports.fetchProjectCounts = exports.fetchJobCount = exports.jobAnalytics = exports.formatJobAnalyticsResponse = exports.summarizeJobAnalyticsPeriod = exports.fetchUserApplications = exports.fetchUserJobApplications = exports.fetchJobByUserIdAndStatus = exports.setJobListing = exports.fetchJobApplicants = exports.deleteJobById = exports.deleteJobApplication = exports.unlikeJob = exports.fetchLikedJobs = exports.createJobLike = exports.ifLikedJob = exports.fetchJobByIdWithDetails = exports.fetchJobByIdWithUserId = exports.fetchJobById = exports.fetchAllJobs = exports.fetchAllUserJobs = exports.createJob = exports.buildListedLifecycleScope = exports.withJobsDisplayStatus = exports.withJobDisplayStatus = exports.resolveJobDisplayStatus = exports.milestonePaymentBreakdown = exports.attachMilestonePaymentReferences = exports.serializeMilestoneWithInvoiceDate = exports.rejectCompletedMilestone = exports.raiseMilestoneInvoice = exports.jobContractClosureSummary = exports.hasUnresolvedMilestoneDispute = exports.jobDisputeSummary = exports.areAllMilestonesCompletedAndPaid = exports.activateAcceptedApplication = exports.resolveJobLifecycleStatus = exports.calculateJobDueDate = exports.getJobLifecycleStartDate = exports.normalizeProjectStatus = exports.normalizeJobStatus = exports.hasBlockingJobTransaction = exports.jobCancellationBlockReason = exports.resolveJobOwnerName = void 0;
+exports.fetchJobsByUserId = exports.jobCreatedAtSort = exports.buildVisibleJobsQuery = exports.fetchAllRecurringJobs = exports.activePendingJobs = exports.findRecurringJobsWithReminders = exports.findRecurringJobsDue = exports.deactivateRecurringJobBySourceJob = exports.fetchRecurringJobBySourceJob = exports.createRecurringJob = exports.updateMilestone = void 0;
 const jobs_model_1 = __importDefault(require("../models/jobs.model"));
 const joblike_model_1 = __importDefault(require("../models/joblike.model"));
 const project_model_1 = __importDefault(require("../models/project.model"));
@@ -72,6 +72,33 @@ const resolveJobOwnerName = (owner) => {
     return null;
 };
 exports.resolveJobOwnerName = resolveJobOwnerName;
+const jobCancellationBlockReason = (job) => {
+    if (!job)
+        return "Job not found";
+    if (job.status === jobs_enum_1.JobStatusEnum.cancelled)
+        return "Job has already been cancelled";
+    if (job.isClosed || job.status === jobs_enum_1.JobStatusEnum.complete) {
+        return "A completed or closed job cannot be cancelled";
+    }
+    const milestones = Array.isArray(job.milestones) ? job.milestones : [];
+    if (milestones.some((milestone) => milestone?.invoice?.disputeStatus === "open")) {
+        return "Resolve all milestone disputes before cancelling this job";
+    }
+    if (milestones.some((milestone) => [jobs_enum_1.MilestonePaymentStatus.paid, jobs_enum_1.MilestonePaymentStatus.processing].includes(milestone?.paymentStatus))) {
+        return "A job with a paid or processing milestone cannot be cancelled; contact support instead";
+    }
+    return null;
+};
+exports.jobCancellationBlockReason = jobCancellationBlockReason;
+const hasBlockingJobTransaction = async (jobId) => {
+    const transaction = await transaction_model_1.default.exists({
+        jobId,
+        serviceType: transaction_enum_1.ServiceEnum.job,
+        status: { $in: [transaction_enum_1.TransactionEnum.pending, transaction_enum_1.TransactionEnum.processing, transaction_enum_1.TransactionEnum.completed] },
+    });
+    return Boolean(transaction);
+};
+exports.hasBlockingJobTransaction = hasBlockingJobTransaction;
 const normalizeJobStatus = (status) => {
     if (!status)
         return null;
@@ -713,6 +740,17 @@ const fetchJobByIdWithDetails = async (jobId, reviewsPage = 1, reviewsLimit = 5,
     const publicJob = {
         ...jobWithAttention,
         jobOwnerName,
+        jobOwner: jobWithAttention.userId && typeof jobWithAttention.userId === "object"
+            ? {
+                id: jobWithAttention.userId._id,
+                name: jobOwnerName,
+                firstName: jobWithAttention.userId.firstName ?? null,
+                lastName: jobWithAttention.userId.lastName ?? null,
+                displayImage: jobWithAttention.userId.displayImage
+                    ?? jobWithAttention.userId.profileImage
+                    ?? null,
+            }
+            : { id: jobWithAttention.userId, name: jobOwnerName },
         userId: jobWithAttention.userId && typeof jobWithAttention.userId === "object"
             ? {
                 ...jobWithAttention.userId,
@@ -1473,9 +1511,18 @@ const createRecurringJob = async (payload) => {
     return await recurring_job_model_1.default.create(payload);
 };
 exports.createRecurringJob = createRecurringJob;
+const fetchRecurringJobBySourceJob = async (jobId) => {
+    return recurring_job_model_1.default.findOne({ jobId });
+};
+exports.fetchRecurringJobBySourceJob = fetchRecurringJobBySourceJob;
+const deactivateRecurringJobBySourceJob = async (jobId) => {
+    return recurring_job_model_1.default.updateMany({ jobId }, { $set: { isActive: false } });
+};
+exports.deactivateRecurringJobBySourceJob = deactivateRecurringJobBySourceJob;
 const findRecurringJobsDue = async (today) => {
     const normalizedToday = (0, date_fns_1.startOfDay)(today);
     return await recurring_job_model_1.default.find({
+        isActive: { $ne: false },
         nextMaintenanceDate: { $lte: normalizedToday },
         endDate: { $gte: normalizedToday },
     });
@@ -1484,6 +1531,7 @@ exports.findRecurringJobsDue = findRecurringJobsDue;
 const findRecurringJobsWithReminders = async (today) => {
     const formattedDate = (0, date_fns_1.format)(today, 'yyyy-MM-dd');
     return await recurring_job_model_1.default.find({
+        isActive: { $ne: false },
         'reminderDates.day': formattedDate,
     });
 };
@@ -1496,19 +1544,16 @@ const activePendingJobs = async () => {
 };
 exports.activePendingJobs = activePendingJobs;
 const fetchAllRecurringJobs = async (userId, limit, page) => {
-    const jobs = await recurring_job_model_1.default.find()
-        .populate({
-        path: "jobId",
-        match: { userId },
-    })
-        .limit(limit)
-        .skip((page - 1) * limit)
-        .then(results => results.filter(r => r.jobId));
-    const totalJobs = await recurring_job_model_1.default.countDocuments()
-        .populate({
-        path: "jobId",
-        match: { userId },
-    });
+    const ownedJobIds = await jobs_model_1.default.find({ userId }).distinct('_id');
+    const query = { jobId: { $in: ownedJobIds } };
+    const [jobs, totalJobs] = await Promise.all([
+        recurring_job_model_1.default.find(query)
+            .populate('jobId')
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .skip((page - 1) * limit),
+        recurring_job_model_1.default.countDocuments(query),
+    ]);
     return {
         totalJobs,
         jobs

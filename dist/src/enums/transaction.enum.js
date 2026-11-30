@@ -54,5 +54,6 @@ var ServiceEnum;
     ServiceEnum["subscription"] = "Subscription";
     ServiceEnum["verification"] = "verification";
     ServiceEnum["adminAdjustment"] = "AdminAdjustment";
+    ServiceEnum["promotion"] = "Promotion";
 })(ServiceEnum || (exports.ServiceEnum = ServiceEnum = {}));
 ;

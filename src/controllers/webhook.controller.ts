@@ -4,6 +4,7 @@ import * as transactionService from "../services/transaction.service";
 import * as walletService from "../services/wallet.services";
 import { ServiceEnum, TransactionType } from "../enums/transaction.enum";
 import * as jobPaymentService from "../services/job-payment.service";
+import * as subscriptionService from "../services/subscription.service";
 
 // Handles Paystack events:
 // - charge.success / charge.failed                          -> wallet funding
@@ -44,6 +45,12 @@ export const paystackWebhookController = async (req: Request, res: Response) => 
           } else if (transaction.serviceType === ServiceEnum.job) {
             await jobPaymentService.completeJobPayment(transaction);
           }
+        }
+        // Activation is idempotent and is also attempted for a previously
+        // completed transaction, so a transient database failure can recover
+        // on Paystack's next webhook delivery.
+        if (result?.transaction.serviceType === ServiceEnum.promotion && result.transaction.promotionId) {
+          await subscriptionService.activatePaidPromotion(String(result.transaction.promotionId));
         }
         break;
       }

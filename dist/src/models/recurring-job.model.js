@@ -36,7 +36,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importStar(require("mongoose"));
 const jobs_enum_1 = require("../enums/jobs.enum");
 const recurringJobSchema = new mongoose_1.Schema({
-    jobId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Jobs', required: true },
+    jobId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Jobs', required: true, index: true },
+    isActive: { type: Boolean, default: true, index: true },
     frequency: { type: String, enum: jobs_enum_1.FrequencyEnum, required: true },
     nextMaintenanceDate: { type: Date, required: true },
     reminderDates: [{

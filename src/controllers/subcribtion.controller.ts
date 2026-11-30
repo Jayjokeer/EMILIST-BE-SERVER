@@ -7,7 +7,7 @@ import { catchAsync } from '../errors/error-handler';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../errors/error';
 import { StatusCodes } from 'http-status-codes';
 import { successResponse } from '../helpers/success-response';
-import { PaymentMethodEnum, PaymentServiceEnum, ServiceEnum, TransactionEnum, TransactionType } from '../enums/transaction.enum';
+import { PaymentMethodEnum, PaymentServiceEnum, ServiceEnum, TransactionEnum, TransactionType, WalletEnum } from '../enums/transaction.enum';
 import * as walletService from '../services/wallet.services';
 import { CartStatus } from '../enums/cart.enum';
 import { OrderPaymentStatus } from '../enums/order.enum';
@@ -139,12 +139,15 @@ return successResponse(res, StatusCodes.OK, data);
 
 export const promoteJobAndBusinessController = catchAsync(
   async (req: JwtPayload, res: Response) => {
-    const { target, type, durationDays, expectedClicks } = req.body;
+    const { target, expectedClicks } = req.body;
+    const requestedType = req.body.type;
+    const type = requestedType === 'service' ? 'expert' : requestedType === 'product' ? 'material' : requestedType;
+    const durationDays = req.body.duration ?? req.body.durationDays;
     const { id } = req.params;
     const userId = req.user._id;
 
-    if (!['job', 'service', 'product'].includes(type)) {
-      throw new BadRequestError('type must be one of: job, service, product.');
+    if (!['job', 'expert', 'material'].includes(type)) {
+      throw new BadRequestError('type must be one of: job, expert, material.');
     }
 
     const payload: any = {
@@ -164,7 +167,7 @@ export const promoteJobAndBusinessController = catchAsync(
         throw new ForbiddenError('You can only promote your own job listings.');
       }
       payload.jobId = job._id;
-    } else if (type === 'service') {
+    } else if (type === 'expert') {
       const business = await businessService.fetchSingleBusiness(id);
       if (!business) throw new NotFoundError('Service not found');
       if (business.userId?.toString() !== userId.toString()) {
@@ -181,7 +184,7 @@ export const promoteJobAndBusinessController = catchAsync(
     }
 
 
-    if (type === 'product') {
+    if (durationDays != null) {
       if (!PROMOTION_PLAN_DURATIONS.includes(durationDays)) {
         throw new BadRequestError(
           `durationDays must be one of: ${PROMOTION_PLAN_DURATIONS.join(', ')}`
@@ -193,6 +196,9 @@ export const promoteJobAndBusinessController = catchAsync(
       endDate.setDate(endDate.getDate() + (durationDays as PromotionPlanDuration));
 
       const costPerDay = await subscriptionService.fetchCostPerDay();
+      if (!costPerDay || costPerDay <= 0) {
+        throw new BadRequestError('Promotion pricing has not been configured. Please contact support.');
+      }
       const cost = costPerDay * durationDays;
 
       payload.startDate = startDate;
@@ -240,4 +246,44 @@ export const getAllUsersSubscription = catchAsync( async (req: JwtPayload, res: 
     if (!data) throw new NotFoundError('Subscriptions not found');
 
 return successResponse(res, StatusCodes.OK, data);
+});
+
+export const payForPromotionController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const userId = String(req.user._id);
+  const { promotionId } = req.params;
+  const { paymentMethod, currency, redirectUrl } = req.body;
+  const promotion = await subscriptionService.getPromotionById(promotionId);
+
+  if (!promotion) throw new NotFoundError('Promotion not found.');
+  if (String(promotion.userId) !== userId) throw new ForbiddenError('You can only pay for your own promotion.');
+  if (promotion.paymentStatus === 'paid') throw new BadRequestError('This promotion has already been paid for.');
+
+  const reference = `PS-PROMO-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  if (paymentMethod === PaymentMethodEnum.wallet) {
+    const wallet = await walletService.findUserWalletByCurrency(userId, currency);
+    if (!wallet || wallet.balance < promotion.cost) throw new BadRequestError('Insufficient wallet balance.');
+    const balanceBefore = wallet.balance;
+    wallet.balance -= promotion.cost;
+    await wallet.save();
+
+    const transaction = await transactionService.createTransaction({
+      userId, promotionId: promotion._id, type: TransactionType.DEBIT,
+      amount: promotion.cost, description: `${promotion.type} promotion payment via wallet`,
+      paymentMethod, currency, walletId: wallet._id, balanceBefore, balanceAfter: wallet.balance,
+      status: TransactionEnum.completed, dateCompleted: new Date(), reference,
+      serviceType: ServiceEnum.promotion,
+    });
+    const activatedPromotion = await subscriptionService.activatePaidPromotion(promotionId);
+    return successResponse(res, StatusCodes.OK, { promotion: activatedPromotion, transaction });
+  }
+
+  if (currency !== WalletEnum.NGN) throw new BadRequestError('Card promotion payments currently support NGN only.');
+  const transaction = await transactionService.createTransaction({
+    userId, promotionId: promotion._id, type: TransactionType.DEBIT,
+    amount: promotion.cost, description: `${promotion.type} promotion payment via card`,
+    paymentMethod, currency, status: TransactionEnum.pending, reference,
+    serviceType: ServiceEnum.promotion, paymentService: PaymentServiceEnum.paystack,
+  });
+  const paymentLink = await generatePaystackPaymentLink(reference, promotion.cost, req.user.email, redirectUrl);
+  return successResponse(res, StatusCodes.CREATED, { paymentLink, transaction, promotion });
 });

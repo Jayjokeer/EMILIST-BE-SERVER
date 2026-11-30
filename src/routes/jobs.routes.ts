@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import * as jobController from "../controllers/jobs.controller";
-import { validateApplicationStatusUpdate, validateAttentionViewed, validateCounterBid, validateCounterBidResponse, validateDirectJobResponse, validateFetchJobsByStatus, validateJob, validateJobAnalyticsQuery, validateMilestoneRejection, validateMilestoneStatusUpdate, validatePostQuote, validateProjectApplication, validateQuoteStatusUpdate, validateRecurringJob, validateReviewJobOwner, validateUpdateJob, validateUpdateMilestonePayment } from "../validations/job.validation";
+import { validateApplicationStatusUpdate, validateAttentionViewed, validateCancelJob, validateConvertJobToRecurring, validateCounterBid, validateCounterBidResponse, validateDirectJobResponse, validateFetchJobsByStatus, validateJob, validateJobAnalyticsQuery, validateMilestoneRejection, validateMilestoneStatusUpdate, validatePostQuote, validateProjectApplication, validateQuoteStatusUpdate, validateRecurringJob, validateReviewJobOwner, validateUpdateJob, validateUpdateMilestonePayment } from "../validations/job.validation";
 import { optionalUserAuth, userAuth } from "../middlewares/current-user";
 import { multipleUpload, singleUpload, parseJobBody } from "../utils/image-upload";
 import * as paymentController from "../controllers/payment.controller";
@@ -18,6 +18,7 @@ router.route("/unlike-job/:jobId").post(userAuth, jobController.unlikeJobControl
 router.route("/apply-job").post(userAuth,validateProjectApplication, jobController.applyForJobController);
 router.route("/withdraw-job-application/:projectId").delete(userAuth, jobController.deleteJobApplicationController);
 router.route("/delete-job/:jobId").delete(userAuth, jobController.deleteJobController);
+router.patch("/:jobId/cancel", userAuth, validateCancelJob, jobController.cancelJobController);
 router.route("/update-job/:jobId").put(userAuth, multipleUpload, parseJobBody, validateUpdateJob, jobController.updateJobController);
 router.route("/fetch-applicants").get(userAuth, jobController.fetchJobApplicantsController);
 router.route("/fetch-application-by-id/:applicationId").get(userAuth, jobController.fetchApplicationByIdController);
@@ -49,6 +50,7 @@ router.route("/mute-job/:jobId").get(userAuth, jobController.muteJobController);
 router.route("/pay-for-job").post(userAuth, validatePaymentForJob, paymentController.payforJobController);
 router.route("/leads").get(userAuth, jobController.jobLeadsController);
 router.route("/create-recurring-job").post(userAuth,multipleUpload,parseJobBody,validateRecurringJob,jobController.createRecurringJobController);
+router.patch("/:jobId/convert-to-recurring", userAuth, validateConvertJobToRecurring, jobController.convertJobToRecurringController);
 router.route("/fetch-recurring-jobs").get(userAuth, jobController.fetchAllRecurringJobsController);
 
 export { router as JobsRoute };

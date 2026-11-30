@@ -53,6 +53,7 @@ router.route("/unlike-job/:jobId").post(current_user_1.userAuth, jobController.u
 router.route("/apply-job").post(current_user_1.userAuth, job_validation_1.validateProjectApplication, jobController.applyForJobController);
 router.route("/withdraw-job-application/:projectId").delete(current_user_1.userAuth, jobController.deleteJobApplicationController);
 router.route("/delete-job/:jobId").delete(current_user_1.userAuth, jobController.deleteJobController);
+router.patch("/:jobId/cancel", current_user_1.userAuth, job_validation_1.validateCancelJob, jobController.cancelJobController);
 router.route("/update-job/:jobId").put(current_user_1.userAuth, image_upload_1.multipleUpload, image_upload_1.parseJobBody, job_validation_1.validateUpdateJob, jobController.updateJobController);
 router.route("/fetch-applicants").get(current_user_1.userAuth, jobController.fetchJobApplicantsController);
 router.route("/fetch-application-by-id/:applicationId").get(current_user_1.userAuth, jobController.fetchApplicationByIdController);
@@ -84,4 +85,5 @@ router.route("/mute-job/:jobId").get(current_user_1.userAuth, jobController.mute
 router.route("/pay-for-job").post(current_user_1.userAuth, product_validation_1.validatePaymentForJob, paymentController.payforJobController);
 router.route("/leads").get(current_user_1.userAuth, jobController.jobLeadsController);
 router.route("/create-recurring-job").post(current_user_1.userAuth, image_upload_1.multipleUpload, image_upload_1.parseJobBody, job_validation_1.validateRecurringJob, jobController.createRecurringJobController);
+router.patch("/:jobId/convert-to-recurring", current_user_1.userAuth, job_validation_1.validateConvertJobToRecurring, jobController.convertJobToRecurringController);
 router.route("/fetch-recurring-jobs").get(current_user_1.userAuth, jobController.fetchAllRecurringJobsController);

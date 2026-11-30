@@ -489,5 +489,21 @@ exports.verifyPaystackPaymentController = (0, error_handler_1.catchAsync)(async 
             await transaction.save();
         }
     }
+    else if (transaction.serviceType === transaction_enum_1.ServiceEnum.promotion) {
+        if (!transaction.promotionId)
+            throw new error_1.NotFoundError('Promotion not found for this transaction');
+        const verifyPayment = await (0, paystack_1.verifyPaystackPayment)(reference);
+        if (verifyPayment === 'success') {
+            transaction.dateCompleted = transaction.dateCompleted || new Date();
+            transaction.status = transaction_enum_1.TransactionEnum.completed;
+            await transaction.save();
+            message = await subscriptionService.activatePaidPromotion(String(transaction.promotionId));
+        }
+        else {
+            transaction.status = transaction_enum_1.TransactionEnum.failed;
+            message = 'Promotion payment failed';
+            await transaction.save();
+        }
+    }
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, message);
 });

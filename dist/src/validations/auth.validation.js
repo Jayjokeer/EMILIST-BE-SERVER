@@ -3,9 +3,38 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateUpdateUser = exports.validatePaymentForVerification = exports.validateChangePassword = exports.validateUpdateAccountDetails = exports.validatePasswordOtp = exports.validateAdminTriggeredPasswordReset = exports.validateResetPassword = exports.validateForgetPassword = exports.validateVerifyEmail = exports.validateLoginUser = exports.validateRegisterUser = void 0;
+exports.validateUpdateUser = exports.validatePaymentForVerification = exports.validateChangePassword = exports.validateUpdateAccountDetails = exports.validatePasswordOtp = exports.validateAdminTriggeredPasswordReset = exports.validateResetPassword = exports.validateForgetPassword = exports.validateVerifyEmail = exports.validateLoginUser = exports.validateRegisterUser = exports.validatePublicUserReviewsQuery = exports.validatePublicUserId = void 0;
 const joi_1 = __importDefault(require("joi"));
 const transaction_enum_1 = require("../enums/transaction.enum");
+const validatePublicUserId = (req, res, next) => {
+    const { error } = joi_1.default.string().hex().length(24).required().validate(req.params.userId);
+    if (error) {
+        res.status(400).json({ code: 400, status: 'fail', message: 'A valid userId is required' });
+        return;
+    }
+    next();
+};
+exports.validatePublicUserId = validatePublicUserId;
+const validatePublicUserReviewsQuery = (req, res, next) => {
+    const schema = joi_1.default.object({
+        page: joi_1.default.number().integer().min(1).default(1),
+        limit: joi_1.default.number().integer().min(1).max(50).default(10),
+        sortBy: joi_1.default.string().valid('newest', 'mostRelevant').default('newest'),
+        type: joi_1.default.string().valid('all', 'expert', 'job_owner').default('all'),
+    });
+    const { error, value } = schema.validate(req.query, { abortEarly: false, convert: true });
+    if (error) {
+        res.status(400).json({
+            code: 400,
+            status: 'fail',
+            message: error.details.map((detail) => detail.message).join(', '),
+        });
+        return;
+    }
+    req.query = value;
+    next();
+};
+exports.validatePublicUserReviewsQuery = validatePublicUserReviewsQuery;
 const validateRegisterUser = (req, res, next) => {
     const schema = joi_1.default.object({
         email: joi_1.default.string().email().required().messages({

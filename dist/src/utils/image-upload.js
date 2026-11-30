@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.uploadBusinessImages = exports.chatAttachmentUpload = exports.orderDeliveryImageUpload = exports.supportImageUpload = exports.multipleUpload = exports.singleUpload = exports.cloudinary = exports.parseJobBody = exports.parseBusinessOnboarding = exports.normalizeBusinessFileField = exports.applySupportImageAttachments = exports.rejectChatAttachmentLinks = exports.applyOrderDeliveryImage = void 0;
+exports.uploadBusinessImages = exports.chatAttachmentUpload = exports.orderDeliveryImageUpload = exports.supportImageUpload = exports.multipleUpload = exports.singleUpload = exports.cloudinary = exports.parseJobBody = exports.parseBusinessUpdate = exports.parseBusinessOnboarding = exports.normalizeBusinessFileField = exports.applySupportImageAttachments = exports.rejectChatAttachmentLinks = exports.applyOrderDeliveryImage = void 0;
 const cloudinary_1 = require("cloudinary");
 Object.defineProperty(exports, "cloudinary", { enumerable: true, get: function () { return cloudinary_1.v2; } });
 const multer_storage_cloudinary_1 = require("multer-storage-cloudinary");
@@ -205,6 +205,19 @@ const parseBusinessOnboarding = (req, res, next) => {
     }
 };
 exports.parseBusinessOnboarding = parseBusinessOnboarding;
+const parseBusinessUpdate = (req, res, next) => {
+    try {
+        for (const field of ['certification', 'membership', 'insurance', 'renderedServices', 'coverageArea']) {
+            if (typeof req.body[field] === 'string')
+                req.body[field] = JSON.parse(req.body[field]);
+        }
+        next();
+    }
+    catch {
+        return res.status(400).json({ message: 'Invalid JSON in business update fields' });
+    }
+};
+exports.parseBusinessUpdate = parseBusinessUpdate;
 /**
  * Parses JSON-stringified fields sent via multipart/form-data for the JOB endpoints.
  *

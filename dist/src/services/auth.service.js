@@ -1,13 +1,52 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.saveUserProfile = exports.buildProfilePayload = exports.getProfileContextService = exports.resolveExpertContext = exports.deleteUser = exports.findUserWithoutPhoneNumberDetailsById = exports.findUserWithoutDetailsById = exports.findUserUsingUniqueIdEmailUserId = exports.verifyUser = exports.fetchAllUsersAdmin = exports.fetchAllUsersAdminDashboard = exports.fetchUserMutedBusinesses = exports.fetchUserMutedJobs = exports.findSpecificUser = exports.findUserByEmailOrUserNameDirectJob = exports.findUserByEmailOrUserName = exports.findUserByUniqueId = exports.findUserByIdWithPassword = exports.findUserByUserName = exports.updateUserById = exports.findTokenService = exports.findUserByIdForBusiness = exports.findCurrentUserProfileById = exports.findCurrentUserById = exports.createUser = exports.findUserByIdAlone = exports.findUserById = exports.findUserByEmail = void 0;
+exports.saveUserProfile = exports.buildProfilePayload = exports.getProfileContextService = exports.resolveExpertContext = exports.deleteUser = exports.fetchPublicUserReviews = exports.fetchPublicUserDetails = exports.findUserWithoutPhoneNumberDetailsById = exports.findUserWithoutDetailsById = exports.findUserUsingUniqueIdEmailUserId = exports.verifyUser = exports.fetchAllUsersAdmin = exports.fetchAllUsersAdminDashboard = exports.fetchUserMutedBusinesses = exports.fetchUserMutedJobs = exports.findSpecificUser = exports.findUserByEmailOrUserNameDirectJob = exports.findUserByEmailOrUserName = exports.findUserByUniqueId = exports.findUserByIdWithPassword = exports.findUserByUserName = exports.updateUserById = exports.findTokenService = exports.findUserByIdForBusiness = exports.findCurrentUserProfileById = exports.findCurrentUserById = exports.createUser = exports.findUserByIdAlone = exports.findUserById = exports.findUserByEmail = void 0;
 const users_model_1 = __importDefault(require("../models/users.model"));
+const business_model_1 = __importDefault(require("../models/business.model"));
 const mongoose_1 = require("mongoose");
 const validation_helper_1 = require("../helpers/validation.helper");
 const error_1 = require("../errors/error");
+const project_model_1 = __importDefault(require("../models/project.model"));
+const jobs_model_1 = __importDefault(require("../models/jobs.model"));
+const project_enum_1 = require("../enums/project.enum");
+const jobs_enum_1 = require("../enums/jobs.enum");
+const reviewService = __importStar(require("./review.service"));
 const findUserByEmail = async (email) => {
     return await users_model_1.default.findOne({ email: email.toLowerCase().trim() });
 };
@@ -167,6 +206,71 @@ const findUserWithoutPhoneNumberDetailsById = async (id) => {
     });
 };
 exports.findUserWithoutPhoneNumberDetailsById = findUserWithoutPhoneNumberDetailsById;
+const publicUserFields = [
+    'firstName', 'middleName', 'lastName', 'userName', 'uniqueId', 'gender',
+    'languages', 'houseAddress', 'city', 'state', 'country', 'bio', 'level',
+    'membership', 'displayImage', 'isPrimeMember', 'isVerified',
+    'isProfileComplete', 'status', 'createdAt', 'updatedAt',
+].join(' ');
+const fetchPublicUserDetails = async (id) => {
+    const user = await users_model_1.default.findById(id).select(publicUserFields).lean();
+    if (!user)
+        throw new error_1.NotFoundError('User not found');
+    const businesses = await business_model_1.default.find({ userId: id })
+        .select('businessName uniqueId services address city state country businessAddress businessCity businessState businessCountry displayImage businessImages startingPrice rateUnit currency noticePeriod expertType isVerified yearFounded businessDescription')
+        .sort({ createdAt: -1 })
+        .lean();
+    const businessIds = businesses.map((business) => business._id);
+    const [completedJobsAsArtisan, completedJobsAsOwner, reviews] = await Promise.all([
+        project_model_1.default.countDocuments({ user: id, status: project_enum_1.ProjectStatusEnum.completed }),
+        jobs_model_1.default.countDocuments({
+            userId: id,
+            $or: [{ status: jobs_enum_1.JobStatusEnum.complete }, { isClosed: true }],
+        }),
+        reviewService.fetchReviewsForUser(id, businessIds, 1, 3, 'newest', 'all'),
+    ]);
+    const fullName = [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' ').trim()
+        || user.userName
+        || null;
+    const experienceLevel = {
+        one: 'apprentice',
+        two: 'junior',
+        three: 'intermediate',
+        four: 'senior',
+    }[String(user.level)] || user.level || null;
+    return {
+        ...user,
+        fullName,
+        experienceLevel,
+        businesses,
+        businessesCount: businesses.length,
+        completedJobs: completedJobsAsArtisan,
+        completedJobsAsArtisan,
+        completedJobsAsOwner,
+        averageRating: reviews.averageRating,
+        totalReviews: reviews.totalReviews,
+        ratingDistribution: reviews.ratingDistribution,
+        ratingBreakdown: reviews.ratingBreakdown,
+        reviews: reviews.reviews,
+        reviewSummary: {
+            averageRating: reviews.averageRating,
+            averageCommunicationRating: reviews.averageCommunicationRating,
+            recommendationPercentage: reviews.recommendationPercentage,
+            totalReviews: reviews.totalReviews,
+            ratingDistribution: reviews.ratingDistribution,
+            ratingBreakdown: reviews.ratingBreakdown,
+        },
+    };
+};
+exports.fetchPublicUserDetails = fetchPublicUserDetails;
+const fetchPublicUserReviews = async (id, page, limit, sortBy, type) => {
+    const user = await users_model_1.default.findById(id).select('_id').lean();
+    if (!user)
+        throw new error_1.NotFoundError('User not found');
+    const businessIds = await business_model_1.default.find({ userId: id }).distinct('_id');
+    return reviewService.fetchReviewsForUser(id, businessIds, page, limit, sortBy, type);
+};
+exports.fetchPublicUserReviews = fetchPublicUserReviews;
 const deleteUser = async (userId) => {
     return await users_model_1.default.findByIdAndDelete(userId);
 };

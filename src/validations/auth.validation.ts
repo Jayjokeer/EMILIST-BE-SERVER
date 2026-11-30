@@ -2,6 +2,35 @@ import Joi from "joi";
 import { Request, Response, NextFunction } from "express";
 import { PaymentMethodEnum, WalletEnum } from "../enums/transaction.enum";
 
+export const validatePublicUserId = (req: Request, res: Response, next: NextFunction) => {
+  const { error } = Joi.string().hex().length(24).required().validate(req.params.userId);
+  if (error) {
+    res.status(400).json({ code: 400, status: 'fail', message: 'A valid userId is required' });
+    return;
+  }
+  next();
+};
+
+export const validatePublicUserReviewsQuery = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    page: Joi.number().integer().min(1).default(1),
+    limit: Joi.number().integer().min(1).max(50).default(10),
+    sortBy: Joi.string().valid('newest', 'mostRelevant').default('newest'),
+    type: Joi.string().valid('all', 'expert', 'job_owner').default('all'),
+  });
+  const { error, value } = schema.validate(req.query, { abortEarly: false, convert: true });
+  if (error) {
+    res.status(400).json({
+      code: 400,
+      status: 'fail',
+      message: error.details.map((detail) => detail.message).join(', '),
+    });
+    return;
+  }
+  req.query = value;
+  next();
+};
+
 export const validateRegisterUser = (req: Request, res: Response, next: NextFunction) => {
     const schema = Joi.object({
       email: Joi.string().email().required().messages({

@@ -45,10 +45,7 @@ const validation_helper_1 = require("../helpers/validation.helper");
 exports.updateBusinessController = (0, error_handler_1.catchAsync)(async (req, res) => {
     const businessData = req.body;
     const { businessId } = req.params;
-    const data = await businessService.updateBusiness(businessId, businessData, req.files);
-    if (String(data.userId) !== String(req.user._id)) {
-        throw new error_1.UnauthorizedError("Unauthorized");
-    }
+    const data = await businessService.updateBusiness(businessId, businessData, req.files, req.user._id);
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.fetchUserBusinessController = (0, error_handler_1.catchAsync)(async (req, res) => {

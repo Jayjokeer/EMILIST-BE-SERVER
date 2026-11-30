@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.saveUserProfile = exports.getProfileContext = exports.deleteUserController = exports.getUserDetailsController = exports.subscribeNewsLetterController = exports.countClicksController = exports.insightsController = exports.requestVerificationController = exports.inviteUserController = exports.findUserController = exports.deactivateUserController = exports.logoutController = exports.googleRedirectController = exports.resendVerificationOtpController = exports.uploadMultipleFiles = exports.uploadImage = exports.currentUserController = exports.changePasswordController = exports.updateAccountDetailsController = exports.updateUserController = exports.verifyPasswordOtpController = exports.adminTriggeredPasswordResetController = exports.resetPasswordController = exports.forgetPasswordController = exports.verifyEmailController = exports.loginController = exports.registerUserController = void 0;
+exports.saveUserProfile = exports.getProfileContext = exports.deleteUserController = exports.getUserReviewsController = exports.getUserDetailsController = exports.subscribeNewsLetterController = exports.countClicksController = exports.insightsController = exports.requestVerificationController = exports.inviteUserController = exports.findUserController = exports.deactivateUserController = exports.logoutController = exports.googleRedirectController = exports.resendVerificationOtpController = exports.uploadMultipleFiles = exports.uploadImage = exports.currentUserController = exports.changePasswordController = exports.updateAccountDetailsController = exports.updateUserController = exports.verifyPasswordOtpController = exports.adminTriggeredPasswordResetController = exports.resetPasswordController = exports.forgetPasswordController = exports.verifyEmailController = exports.loginController = exports.registerUserController = void 0;
 const success_response_1 = require("../helpers/success-response");
 const authService = __importStar(require("../services/auth.service"));
 const http_status_codes_1 = require("http-status-codes");
@@ -687,7 +687,13 @@ exports.subscribeNewsLetterController = (0, error_handler_1.catchAsync)(async (r
 });
 exports.getUserDetailsController = (0, error_handler_1.catchAsync)(async (req, res) => {
     const { userId } = req.params;
-    const data = await authService.findUserWithoutPhoneNumberDetailsById(userId);
+    const data = await authService.fetchPublicUserDetails(userId);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
+});
+exports.getUserReviewsController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const { userId } = req.params;
+    const { page = 1, limit = 10, sortBy = 'newest', type = 'all' } = req.query;
+    const data = await authService.fetchPublicUserReviews(userId, Number(page), Number(limit), sortBy, type);
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.deleteUserController = (0, error_handler_1.catchAsync)(async (req, res) => {

@@ -66,11 +66,26 @@ export const validateAddBankAccount = (req: Request, res: Response, next: NextFu
       "any.required": "Account number is required",
     }),
     currency: Joi.string()
-      .valid(...Object.values(WalletEnum))
+      .valid(WalletEnum.NGN)
       .optional(),
   });
   const { error } = schema.validate(req.body, { abortEarly: false });
   if (error) return respondValidationError(res, error);
+  next();
+};
+
+export const validateUpdateBankAccount = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    bankCode: Joi.string().trim().optional(),
+    accountNumber: Joi.string().trim().regex(/^\d{10}$/).optional().messages({
+      "string.pattern.base": "Account number must be 10 digits",
+    }),
+    currency: Joi.string().valid(WalletEnum.NGN).optional(),
+    isDefault: Joi.boolean().optional(),
+  }).min(1);
+  const { error, value } = schema.validate(req.body, { abortEarly: false });
+  if (error) return respondValidationError(res, error);
+  req.body = value;
   next();
 };
 

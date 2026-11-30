@@ -49,7 +49,7 @@ const mongoose_1 = require("mongoose");
 const orderStepDefinitions = [
     { status: order_enum_1.OrderDeliveryStatus.orderConfirmed, label: "Order confirmed", responsibleParty: "system" },
     { status: order_enum_1.OrderDeliveryStatus.outForDelivery, label: "Out for delivery", responsibleParty: "seller" },
-    { status: order_enum_1.OrderDeliveryStatus.delivered, label: "Delivered", responsibleParty: "buyer" },
+    { status: order_enum_1.OrderDeliveryStatus.delivered, label: "Delivered", responsibleParty: "seller" },
     { status: order_enum_1.OrderDeliveryStatus.received, label: "Received", responsibleParty: "buyer" },
 ];
 const statusRank = {
@@ -140,7 +140,7 @@ const availableOrderActions = (order, userId) => {
     if (role === "seller" && order.paymentStatus === order_enum_1.OrderPaymentStatus.paid && order.deliveryStatus === order_enum_1.OrderDeliveryStatus.orderConfirmed) {
         return [order_enum_1.OrderDeliveryStatus.outForDelivery];
     }
-    if (role === "buyer" && order.deliveryStatus === order_enum_1.OrderDeliveryStatus.outForDelivery) {
+    if (role === "seller" && order.paymentStatus === order_enum_1.OrderPaymentStatus.paid && order.deliveryStatus === order_enum_1.OrderDeliveryStatus.outForDelivery) {
         return [order_enum_1.OrderDeliveryStatus.delivered];
     }
     if (role === "buyer" && order.deliveryStatus === order_enum_1.OrderDeliveryStatus.delivered) {
@@ -384,8 +384,8 @@ const updateOrderDeliveryStatus = async (orderId, userId, nextStatus, note, deli
         if (nextStatus === order_enum_1.OrderDeliveryStatus.outForDelivery && role !== "seller") {
             throw new error_1.ForbiddenError("Only a seller on this order can mark it as out for delivery");
         }
-        if (nextStatus === order_enum_1.OrderDeliveryStatus.delivered && role !== "buyer") {
-            throw new error_1.ForbiddenError("Only the buyer can confirm that this order was delivered");
+        if (nextStatus === order_enum_1.OrderDeliveryStatus.delivered && role !== "seller") {
+            throw new error_1.ForbiddenError("Only a seller on this order can mark it as delivered");
         }
         if (nextStatus === order_enum_1.OrderDeliveryStatus.received && role !== "buyer") {
             throw new error_1.ForbiddenError("Only the buyer can confirm that this order was received");
@@ -410,9 +410,11 @@ const updateOrderDeliveryStatus = async (orderId, userId, nextStatus, note, deli
             ...(nextStatus === order_enum_1.OrderDeliveryStatus.delivered && {
                 deliveredAt: now,
                 deliveryImage,
+            }),
+            ...(nextStatus === order_enum_1.OrderDeliveryStatus.received && {
+                receivedAt: now,
                 status: order_enum_1.OrderStatus.completed,
             }),
-            ...(nextStatus === order_enum_1.OrderDeliveryStatus.received && { receivedAt: now }),
         },
         $push: {
             deliverySteps: {

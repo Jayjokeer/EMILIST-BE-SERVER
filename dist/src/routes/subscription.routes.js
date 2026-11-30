@@ -47,3 +47,4 @@ router.route("/subscribe-plan").post(current_user_1.userAuth, subscription_valid
 router.route("/create-plan").post(current_user_1.adminAuth, planController.createPlanController);
 router.route("/get-plans").get(planController.getPlansController);
 router.route("/promote/:id").post(current_user_1.userAuth, subscription_validation_1.promoteJobAndBusinessValidation, subscrbtionController.promoteJobAndBusinessController);
+router.route("/promotions/:promotionId/pay").post(current_user_1.userAuth, subscription_validation_1.validatePromotionPayment, subscrbtionController.payForPromotionController);

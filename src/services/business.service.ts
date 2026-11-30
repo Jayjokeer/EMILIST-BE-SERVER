@@ -18,10 +18,10 @@ import * as reviewService from "./review.service";
 export const createBusiness = async (data:  IBusiness) =>{
     return await Business.create(data);
 };
-export const updateBusiness = async (businessId: string, businessData: any, files: any) => {
+export const updateBusiness = async (businessId: string, businessData: any, files: any, userId: string) => {
   try {
-    const business: any = await Business.findById(businessId);
-    if (!business) throw new NotFoundError('Business not found');
+    const business: any = await Business.findOne({ _id: businessId, userId });
+    if (!business) throw new NotFoundError('Business not found or not owned by the user');
 
     if (businessData.renderedServices) {
       businessData.renderedServices.forEach((newService: any) => {
@@ -40,7 +40,7 @@ export const updateBusiness = async (businessId: string, businessData: any, file
     }
 
     if (businessData.certification) {
-      businessData.certification.forEach((newCert: any) => {
+      businessData.certification.forEach((newCert: any, index: number) => {
         const certId = newCert.id || newCert._id;
 
         const existingCert = business.certification.find(
@@ -48,10 +48,11 @@ export const updateBusiness = async (businessId: string, businessData: any, file
         );
 
         let certificatePath: string | undefined;
-        if (files?.certificate) {
-          certificatePath = Array.isArray(files.certificate)
-            ? files.certificate[0]?.path
-            : (files.certificate as any)?.path;
+        const certificateFiles = files?.[`certificate_${index}`] || files?.certificate;
+        if (certificateFiles) {
+          certificatePath = Array.isArray(certificateFiles)
+            ? certificateFiles[0]?.path
+            : (certificateFiles as any)?.path;
         }
 
         if (existingCert) {
@@ -145,6 +146,7 @@ export const updateBusiness = async (businessId: string, businessData: any, file
     return business;
   } catch (error) {
     console.error('Error updating business:', error);
+    if (error instanceof NotFoundError) throw error;
     throw new BadRequestError('Failed to update business. ' + (error as Error).message);
   }
 };
@@ -187,6 +189,16 @@ export const fetchSingleBusinessWithDetails = async (businessId: string)=>{
       reviews: reviewSummary.reviews,
       totalReviews: reviewSummary.numberOfRatings,
       averageRating: reviewSummary.averageRating,
+      ratingDistribution: reviewSummary.ratingDistribution,
+      ratingBreakdown: reviewSummary.ratingBreakdown,
+      reviewSummary: {
+        totalReviews: reviewSummary.numberOfRatings,
+        averageRating: reviewSummary.averageRating,
+        averageCommunicationRating: reviewSummary.averageCommunicationRating,
+        recommendationPercentage: reviewSummary.serviceAsSeen,
+        ratingDistribution: reviewSummary.ratingDistribution,
+        ratingBreakdown: reviewSummary.ratingBreakdown,
+      },
       totalJobs ,
       successfulJobs,
       unsuccessfulJobs,

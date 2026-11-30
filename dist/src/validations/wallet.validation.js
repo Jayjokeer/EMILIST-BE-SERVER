@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateReceiptRequest = exports.validateStatementRequest = exports.validateTransactionSummary = exports.validateTransactionFilters = exports.validateWalletOverview = exports.validateWithdrawFunds = exports.validateAddBankAccount = exports.validateInitiateWalletFunding = exports.validateCreateWallet = void 0;
+exports.validateReceiptRequest = exports.validateStatementRequest = exports.validateTransactionSummary = exports.validateTransactionFilters = exports.validateWalletOverview = exports.validateWithdrawFunds = exports.validateUpdateBankAccount = exports.validateAddBankAccount = exports.validateInitiateWalletFunding = exports.validateCreateWallet = void 0;
 const joi_1 = __importDefault(require("joi"));
 const transaction_enum_1 = require("../enums/transaction.enum");
 const respondValidationError = (res, error) => {
@@ -70,7 +70,7 @@ const validateAddBankAccount = (req, res, next) => {
             "any.required": "Account number is required",
         }),
         currency: joi_1.default.string()
-            .valid(...Object.values(transaction_enum_1.WalletEnum))
+            .valid(transaction_enum_1.WalletEnum.NGN)
             .optional(),
     });
     const { error } = schema.validate(req.body, { abortEarly: false });
@@ -79,6 +79,22 @@ const validateAddBankAccount = (req, res, next) => {
     next();
 };
 exports.validateAddBankAccount = validateAddBankAccount;
+const validateUpdateBankAccount = (req, res, next) => {
+    const schema = joi_1.default.object({
+        bankCode: joi_1.default.string().trim().optional(),
+        accountNumber: joi_1.default.string().trim().regex(/^\d{10}$/).optional().messages({
+            "string.pattern.base": "Account number must be 10 digits",
+        }),
+        currency: joi_1.default.string().valid(transaction_enum_1.WalletEnum.NGN).optional(),
+        isDefault: joi_1.default.boolean().optional(),
+    }).min(1);
+    const { error, value } = schema.validate(req.body, { abortEarly: false });
+    if (error)
+        return respondValidationError(res, error);
+    req.body = value;
+    next();
+};
+exports.validateUpdateBankAccount = validateUpdateBankAccount;
 const validateWithdrawFunds = (req, res, next) => {
     const schema = joi_1.default.object({
         amount: joi_1.default.number().positive().min(1000).required().messages({

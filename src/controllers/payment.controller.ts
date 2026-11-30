@@ -467,6 +467,19 @@ export const verifyPaystackPaymentController=  catchAsync(async (req: JwtPayload
       message = "Verification payment failed"
       await transaction.save();
     }
+  }else if(transaction.serviceType === ServiceEnum.promotion){
+    if (!transaction.promotionId) throw new NotFoundError('Promotion not found for this transaction');
+    const verifyPayment = await verifyPaystackPayment(reference);
+    if (verifyPayment === 'success') {
+      transaction.dateCompleted = transaction.dateCompleted || new Date();
+      transaction.status = TransactionEnum.completed;
+      await transaction.save();
+      message = await subscriptionService.activatePaidPromotion(String(transaction.promotionId));
+    } else {
+      transaction.status = TransactionEnum.failed;
+      message = 'Promotion payment failed';
+      await transaction.save();
+    }
   }
 
   return successResponse(res, StatusCodes.OK, message);

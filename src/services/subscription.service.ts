@@ -89,19 +89,42 @@ const skip = (page - 1) * limit;
 };
 
 export const fetchCostPerClick = async ()=>{
-    const config = await Appconfig.findOne();
-
-    return config!.costPerClick;
+    const config = await Appconfig.findOneAndUpdate({}, { $setOnInsert: {} }, {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    });
+    return config.costPerClick;
 };
 
 export const fetchCostPerDay = async ()=>{
-    const config = await Appconfig.findOne();
-
-    return config?.costPerDay ?? 0;
+    const config = await Appconfig.findOneAndUpdate({}, { $setOnInsert: {} }, {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    });
+    return config.costPerDay;
 };
 
 export const createPromotion = async (data: any)=>{
     return await Promotion.create(data);
+};
+export const getPromotionById = async (promotionId: string) => Promotion.findById(promotionId);
+
+export const activatePaidPromotion = async (promotionId: string) => {
+    const promotion = await Promotion.findById(promotionId);
+    if (!promotion) return null;
+    if (promotion.paymentStatus === 'paid' && promotion.isActive) return promotion;
+
+    if (promotion.durationDays) {
+      promotion.startDate = new Date();
+      promotion.endDate = new Date(promotion.startDate);
+      promotion.endDate.setDate(promotion.endDate.getDate() + promotion.durationDays);
+    }
+    promotion.paymentStatus = 'paid';
+    promotion.isActive = true;
+    await promotion.save();
+    return promotion;
 };
 export const fetchAllUserSubscriptionsAdmin = async(limit: number, page: number, userId: string)=>{
     const skip = (page - 1) * limit;

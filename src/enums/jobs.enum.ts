@@ -72,7 +72,7 @@ export enum RatingEnum {
 export enum FrequencyEnum {
   weekly=  'Weekly',
   monthly = 'Monthly',
-  quarterly = 'Quarterly ',
+  quarterly = 'Quarterly',
 }
 
 // ===================== NEW ENUMS FOR REWORK =====================

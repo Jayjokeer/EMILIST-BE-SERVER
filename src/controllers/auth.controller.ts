@@ -750,8 +750,21 @@ export const subscribeNewsLetterController = catchAsync(async (req: JwtPayload, 
 
 export const getUserDetailsController = catchAsync(async (req: JwtPayload, res: Response) => { 
   const {userId} = req.params;
-   const data = await authService.findUserWithoutPhoneNumberDetailsById(userId);
+   const data = await authService.fetchPublicUserDetails(userId);
 
+  return successResponse(res, StatusCodes.OK, data);
+});
+
+export const getUserReviewsController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const { userId } = req.params;
+  const { page = 1, limit = 10, sortBy = 'newest', type = 'all' } = req.query;
+  const data = await authService.fetchPublicUserReviews(
+    userId,
+    Number(page),
+    Number(limit),
+    sortBy as 'newest' | 'mostRelevant',
+    type as 'all' | 'expert' | 'job_owner',
+  );
   return successResponse(res, StatusCodes.OK, data);
 });
 

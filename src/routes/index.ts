@@ -17,6 +17,7 @@ import { OrderRoute } from "./order.routes";
 import { DashboardRoute } from "./dashboard.routes";
 import { SupportRoute } from "./support.routes";
 import { ReportRoute } from "./report.routes";
+import { ReviewRoute } from "./review.routes";
 const router = Router();
 
 router.use("/auth", AuthRoute);
@@ -37,4 +38,5 @@ router.use("/orders", OrderRoute);
 router.use("/dashboard", DashboardRoute);
 router.use("/support", SupportRoute);
 router.use("/reports", ReportRoute);
+router.use("/reviews", ReviewRoute);
 export default router;

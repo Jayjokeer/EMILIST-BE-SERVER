@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAllUsersSubscription = exports.promoteJobAndBusinessController = exports.getUserSubscription = exports.subscribeToPlan = void 0;
+exports.payForPromotionController = exports.getAllUsersSubscription = exports.promoteJobAndBusinessController = exports.getUserSubscription = exports.subscribeToPlan = void 0;
 const planService = __importStar(require("../services/plan.service"));
 const subscriptionService = __importStar(require("../services/subscription.service"));
 const error_handler_1 = require("../errors/error-handler");
@@ -166,11 +166,14 @@ exports.getUserSubscription = (0, error_handler_1.catchAsync)(async (req, res) =
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.promoteJobAndBusinessController = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const { target, type, durationDays, expectedClicks } = req.body;
+    const { target, expectedClicks } = req.body;
+    const requestedType = req.body.type;
+    const type = requestedType === 'service' ? 'expert' : requestedType === 'product' ? 'material' : requestedType;
+    const durationDays = req.body.duration ?? req.body.durationDays;
     const { id } = req.params;
     const userId = req.user._id;
-    if (!['job', 'service', 'product'].includes(type)) {
-        throw new error_1.BadRequestError('type must be one of: job, service, product.');
+    if (!['job', 'expert', 'material'].includes(type)) {
+        throw new error_1.BadRequestError('type must be one of: job, expert, material.');
     }
     const payload = {
         userId,
@@ -190,7 +193,7 @@ exports.promoteJobAndBusinessController = (0, error_handler_1.catchAsync)(async 
         }
         payload.jobId = job._id;
     }
-    else if (type === 'service') {
+    else if (type === 'expert') {
         const business = await businessService.fetchSingleBusiness(id);
         if (!business)
             throw new error_1.NotFoundError('Service not found');
@@ -208,7 +211,7 @@ exports.promoteJobAndBusinessController = (0, error_handler_1.catchAsync)(async 
         }
         payload.productId = product._id;
     }
-    if (type === 'product') {
+    if (durationDays != null) {
         if (!suscribtion_enum_1.PROMOTION_PLAN_DURATIONS.includes(durationDays)) {
             throw new error_1.BadRequestError(`durationDays must be one of: ${suscribtion_enum_1.PROMOTION_PLAN_DURATIONS.join(', ')}`);
         }
@@ -216,6 +219,9 @@ exports.promoteJobAndBusinessController = (0, error_handler_1.catchAsync)(async 
         const endDate = new Date(startDate);
         endDate.setDate(endDate.getDate() + durationDays);
         const costPerDay = await subscriptionService.fetchCostPerDay();
+        if (!costPerDay || costPerDay <= 0) {
+            throw new error_1.BadRequestError('Promotion pricing has not been configured. Please contact support.');
+        }
         const cost = costPerDay * durationDays;
         payload.startDate = startDate;
         payload.endDate = endDate;
@@ -255,4 +261,44 @@ exports.getAllUsersSubscription = (0, error_handler_1.catchAsync)(async (req, re
     if (!data)
         throw new error_1.NotFoundError('Subscriptions not found');
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
+});
+exports.payForPromotionController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const userId = String(req.user._id);
+    const { promotionId } = req.params;
+    const { paymentMethod, currency, redirectUrl } = req.body;
+    const promotion = await subscriptionService.getPromotionById(promotionId);
+    if (!promotion)
+        throw new error_1.NotFoundError('Promotion not found.');
+    if (String(promotion.userId) !== userId)
+        throw new error_1.ForbiddenError('You can only pay for your own promotion.');
+    if (promotion.paymentStatus === 'paid')
+        throw new error_1.BadRequestError('This promotion has already been paid for.');
+    const reference = `PS-PROMO-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (paymentMethod === transaction_enum_1.PaymentMethodEnum.wallet) {
+        const wallet = await walletService.findUserWalletByCurrency(userId, currency);
+        if (!wallet || wallet.balance < promotion.cost)
+            throw new error_1.BadRequestError('Insufficient wallet balance.');
+        const balanceBefore = wallet.balance;
+        wallet.balance -= promotion.cost;
+        await wallet.save();
+        const transaction = await transactionService.createTransaction({
+            userId, promotionId: promotion._id, type: transaction_enum_1.TransactionType.DEBIT,
+            amount: promotion.cost, description: `${promotion.type} promotion payment via wallet`,
+            paymentMethod, currency, walletId: wallet._id, balanceBefore, balanceAfter: wallet.balance,
+            status: transaction_enum_1.TransactionEnum.completed, dateCompleted: new Date(), reference,
+            serviceType: transaction_enum_1.ServiceEnum.promotion,
+        });
+        const activatedPromotion = await subscriptionService.activatePaidPromotion(promotionId);
+        return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, { promotion: activatedPromotion, transaction });
+    }
+    if (currency !== transaction_enum_1.WalletEnum.NGN)
+        throw new error_1.BadRequestError('Card promotion payments currently support NGN only.');
+    const transaction = await transactionService.createTransaction({
+        userId, promotionId: promotion._id, type: transaction_enum_1.TransactionType.DEBIT,
+        amount: promotion.cost, description: `${promotion.type} promotion payment via card`,
+        paymentMethod, currency, status: transaction_enum_1.TransactionEnum.pending, reference,
+        serviceType: transaction_enum_1.ServiceEnum.promotion, paymentService: transaction_enum_1.PaymentServiceEnum.paystack,
+    });
+    const paymentLink = await (0, paystack_1.generatePaystackPaymentLink)(reference, promotion.cost, req.user.email, redirectUrl);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.CREATED, { paymentLink, transaction, promotion });
 });

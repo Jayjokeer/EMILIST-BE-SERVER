@@ -4,7 +4,8 @@ import { FrequencyEnum } from '../enums/jobs.enum';
 
 
 const recurringJobSchema = new Schema<IRecurringJob>({
-  jobId: { type: Schema.Types.ObjectId, ref: 'Jobs', required: true },
+  jobId: { type: Schema.Types.ObjectId, ref: 'Jobs', required: true, index: true },
+  isActive: { type: Boolean, default: true, index: true },
   frequency: { type: String, enum: FrequencyEnum, required: true },
   nextMaintenanceDate: { type: Date, required: true },
   reminderDates: [{

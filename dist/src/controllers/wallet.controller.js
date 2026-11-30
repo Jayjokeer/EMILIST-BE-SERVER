@@ -33,7 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.withdrawFundsController = exports.addBankAccountController = exports.fetchBankAccountsController = exports.fetchBanksController = exports.fetchPaymentMethodsController = exports.setDefaultWalletController = exports.fetchWalletDetailController = exports.fetchWalletOverviewController = exports.fetchWalletsController = exports.verifyBankTransferWalletFunding = exports.initiateWalletFunding = exports.createWalletController = void 0;
+exports.withdrawFundsController = exports.deleteBankAccountController = exports.updateBankAccountController = exports.fetchBankAccountController = exports.addBankAccountController = exports.fetchBankAccountsController = exports.fetchBanksController = exports.fetchPaymentMethodsController = exports.setDefaultWalletController = exports.fetchWalletDetailController = exports.fetchWalletOverviewController = exports.fetchWalletsController = exports.verifyBankTransferWalletFunding = exports.initiateWalletFunding = exports.createWalletController = void 0;
 const http_status_codes_1 = require("http-status-codes");
 const error_handler_1 = require("../errors/error-handler");
 const success_response_1 = require("../helpers/success-response");
@@ -232,6 +232,18 @@ exports.addBankAccountController = (0, error_handler_1.catchAsync)(async (req, r
     const { bankCode, accountNumber, currency } = req.body;
     const account = await bankAccountService.addBankAccount(req.user._id, bankCode, accountNumber, currency);
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.CREATED, bankAccountService.serializeBankAccount(account));
+});
+exports.fetchBankAccountController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const account = await bankAccountService.fetchBankAccountById(req.user._id, req.params.bankAccountId);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, bankAccountService.serializeBankAccount(account));
+});
+exports.updateBankAccountController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    const account = await bankAccountService.updateBankAccount(req.user._id, req.params.bankAccountId, req.body);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, bankAccountService.serializeBankAccount(account));
+});
+exports.deleteBankAccountController = (0, error_handler_1.catchAsync)(async (req, res) => {
+    await bankAccountService.deleteBankAccount(req.user._id, req.params.bankAccountId);
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, { message: "Bank account deleted successfully" });
 });
 // === Withdrawals (admin approval required before payout) ===
 exports.withdrawFundsController = (0, error_handler_1.catchAsync)(async (req, res) => {

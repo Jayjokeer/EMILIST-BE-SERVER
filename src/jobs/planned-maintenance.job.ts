@@ -7,6 +7,7 @@ import { IProject } from '../interfaces/project.interface';
 import * as authService from '../services/auth.service';
 import { generateReminderEmail } from '../utils/templates';
 import { sendEmail } from '../utils/send_email';
+import { JobStatusEnum, JobType, MilestoneEnum, MilestonePaymentStatus } from '../enums/jobs.enum';
 
 // cron.schedule('*/20 * * * * *', async () => {
 cron.schedule('0 0 * * *', async () => {
@@ -30,13 +31,41 @@ cron.schedule('0 0 * * *', async () => {
         continue;
       }
 
-      const newJobData = { ...originalJob.toObject(), userId: originalJob.userId };
+      const acceptedProject: any = originalJob.acceptedApplicationId;
+      const artisanId = acceptedProject?.user?._id || acceptedProject?.user;
+      if (!artisanId) {
+        console.log(`Original job ${recurring.jobId} has no accepted artisan. Skipping.`);
+        continue;
+      }
+
+      const newJobData: any = { ...originalJob.toObject(), userId: originalJob.userId };
       delete (newJobData as any)._id;
+      delete newJobData.__v;
+      delete newJobData.createdAt;
+      delete newJobData.updatedAt;
+      delete newJobData.acceptedAt;
+      delete newJobData.pausedDate;
+      delete newJobData.review;
+      delete newJobData.recurringJobId;
+      newJobData.status = JobStatusEnum.pending;
+      newJobData.type = JobType.direct;
+      newJobData.isClosed = false;
+      newJobData.isRecurring = false;
+      newJobData.applications = [];
+      newJobData.acceptedApplicationId = undefined;
+      newJobData.milestones = (newJobData.milestones || []).map((milestone: any) => ({
+        timeFrame: milestone.timeFrame,
+        achievement: milestone.achievement,
+        amount: milestone.amount,
+        currency: milestone.currency,
+        status: MilestoneEnum.pending,
+        paymentStatus: MilestonePaymentStatus.unpaid,
+      }));
       const newJob = await jobService.createJob(newJobData);
 
       const projectPayload = {
         job: newJob._id,
-        user: originalJob.acceptedApplicationId._id,
+        user: artisanId,
         creator: originalJob.userId,
         directJobStatus: 'pending',
       } as IProject;
@@ -48,7 +77,7 @@ cron.schedule('0 0 * * *', async () => {
       await newJob.save();
 
       recurring.childJobs.push(newJob._id);
-      recurring.nextMaintenanceDate = calculateNextMaintenanceDate(today, recurring.frequency);
+      recurring.nextMaintenanceDate = calculateNextMaintenanceDate(recurring.nextMaintenanceDate, recurring.frequency);
       await recurring.save();
 
       console.log(`Created new job ${newJob._id} from recurring job ${recurring._id}`);

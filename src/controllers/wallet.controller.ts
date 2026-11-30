@@ -223,6 +223,21 @@ export const addBankAccountController = catchAsync(async (req: JwtPayload, res: 
   return successResponse(res, StatusCodes.CREATED, bankAccountService.serializeBankAccount(account));
 });
 
+export const fetchBankAccountController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const account = await bankAccountService.fetchBankAccountById(req.user._id, req.params.bankAccountId);
+  return successResponse(res, StatusCodes.OK, bankAccountService.serializeBankAccount(account));
+});
+
+export const updateBankAccountController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const account = await bankAccountService.updateBankAccount(req.user._id, req.params.bankAccountId, req.body);
+  return successResponse(res, StatusCodes.OK, bankAccountService.serializeBankAccount(account));
+});
+
+export const deleteBankAccountController = catchAsync(async (req: JwtPayload, res: Response) => {
+  await bankAccountService.deleteBankAccount(req.user._id, req.params.bankAccountId);
+  return successResponse(res, StatusCodes.OK, { message: "Bank account deleted successfully" });
+});
+
 // === Withdrawals (admin approval required before payout) ===
 
 export const withdrawFundsController = catchAsync(async (req: JwtPayload, res: Response) => {

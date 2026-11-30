@@ -19,10 +19,7 @@ import { buildProfilePayload } from "../services/auth.service";
 export const updateBusinessController = catchAsync( async (req: JwtPayload, res: Response) => {
     const businessData = req.body;
     const { businessId} = req.params;
-    const data = await businessService.updateBusiness( businessId,businessData, req.files);
-    if(String(data.userId) !== String(req.user._id)){
-        throw new UnauthorizedError("Unauthorized");
-    }
+    const data = await businessService.updateBusiness(businessId, businessData, req.files, req.user._id);
     return  successResponse(res,StatusCodes.OK, data);
 });
 

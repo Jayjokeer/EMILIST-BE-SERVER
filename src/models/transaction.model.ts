@@ -32,6 +32,7 @@ const transactionSchema = new Schema(
     vat: {type: Number},
     durationType: {type: String, enum: SubscriptionPeriodEnum}, 
     verificationId: { type: Schema.Types.ObjectId, ref: 'Verification'},
+    promotionId: { type: Schema.Types.ObjectId, ref: 'Promotion'},
     // === Wallet / payout fields ===
     counterparty: { type: String, trim: true },
     bankAccountId: { type: Schema.Types.ObjectId, ref: 'BankAccount'},

@@ -14,7 +14,7 @@ type OrderActorType = "buyer" | "seller" | "system" | "admin";
 const orderStepDefinitions = [
   { status: OrderDeliveryStatus.orderConfirmed, label: "Order confirmed", responsibleParty: "system" },
   { status: OrderDeliveryStatus.outForDelivery, label: "Out for delivery", responsibleParty: "seller" },
-  { status: OrderDeliveryStatus.delivered, label: "Delivered", responsibleParty: "buyer" },
+  { status: OrderDeliveryStatus.delivered, label: "Delivered", responsibleParty: "seller" },
   { status: OrderDeliveryStatus.received, label: "Received", responsibleParty: "buyer" },
 ] as const;
 
@@ -112,7 +112,7 @@ export const availableOrderActions = (order: any, userId: string) => {
   if (role === "seller" && order.paymentStatus === OrderPaymentStatus.paid && order.deliveryStatus === OrderDeliveryStatus.orderConfirmed) {
     return [OrderDeliveryStatus.outForDelivery];
   }
-  if (role === "buyer" && order.deliveryStatus === OrderDeliveryStatus.outForDelivery) {
+  if (role === "seller" && order.paymentStatus === OrderPaymentStatus.paid && order.deliveryStatus === OrderDeliveryStatus.outForDelivery) {
     return [OrderDeliveryStatus.delivered];
   }
   if (role === "buyer" && order.deliveryStatus === OrderDeliveryStatus.delivered) {
@@ -408,8 +408,8 @@ export const updateOrderDeliveryStatus = async (
     if (nextStatus === OrderDeliveryStatus.outForDelivery && role !== "seller") {
       throw new ForbiddenError("Only a seller on this order can mark it as out for delivery");
     }
-    if (nextStatus === OrderDeliveryStatus.delivered && role !== "buyer") {
-      throw new ForbiddenError("Only the buyer can confirm that this order was delivered");
+    if (nextStatus === OrderDeliveryStatus.delivered && role !== "seller") {
+      throw new ForbiddenError("Only a seller on this order can mark it as delivered");
     }
     if (nextStatus === OrderDeliveryStatus.received && role !== "buyer") {
       throw new ForbiddenError("Only the buyer can confirm that this order was received");
@@ -435,9 +435,11 @@ export const updateOrderDeliveryStatus = async (
       ...(nextStatus === OrderDeliveryStatus.delivered && {
         deliveredAt: now,
         deliveryImage,
+      }),
+      ...(nextStatus === OrderDeliveryStatus.received && {
+        receivedAt: now,
         status: OrderStatus.completed,
       }),
-      ...(nextStatus === OrderDeliveryStatus.received && { receivedAt: now }),
     },
     $push: {
       deliverySteps: {

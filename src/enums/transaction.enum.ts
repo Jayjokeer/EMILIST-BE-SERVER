@@ -45,4 +45,5 @@ export enum ServiceEnum {
     subscription = 'Subscription',
     verification = 'verification',
     adminAdjustment = 'AdminAdjustment',
+    promotion = 'Promotion',
 };

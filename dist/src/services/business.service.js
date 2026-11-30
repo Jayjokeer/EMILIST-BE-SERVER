@@ -54,11 +54,11 @@ const createBusiness = async (data) => {
     return await business_model_1.default.create(data);
 };
 exports.createBusiness = createBusiness;
-const updateBusiness = async (businessId, businessData, files) => {
+const updateBusiness = async (businessId, businessData, files, userId) => {
     try {
-        const business = await business_model_1.default.findById(businessId);
+        const business = await business_model_1.default.findOne({ _id: businessId, userId });
         if (!business)
-            throw new error_1.NotFoundError('Business not found');
+            throw new error_1.NotFoundError('Business not found or not owned by the user');
         if (businessData.renderedServices) {
             businessData.renderedServices.forEach((newService) => {
                 const existingServiceIndex = business.renderedServices.findIndex((service) => String(service._id) == String(newService.id));
@@ -74,14 +74,15 @@ const updateBusiness = async (businessId, businessData, files) => {
             });
         }
         if (businessData.certification) {
-            businessData.certification.forEach((newCert) => {
+            businessData.certification.forEach((newCert, index) => {
                 const certId = newCert.id || newCert._id;
                 const existingCert = business.certification.find((cert) => String(cert._id) === String(certId));
                 let certificatePath;
-                if (files?.certificate) {
-                    certificatePath = Array.isArray(files.certificate)
-                        ? files.certificate[0]?.path
-                        : files.certificate?.path;
+                const certificateFiles = files?.[`certificate_${index}`] || files?.certificate;
+                if (certificateFiles) {
+                    certificatePath = Array.isArray(certificateFiles)
+                        ? certificateFiles[0]?.path
+                        : certificateFiles?.path;
                 }
                 if (existingCert) {
                     if (certificatePath) {
@@ -161,6 +162,8 @@ const updateBusiness = async (businessId, businessData, files) => {
     }
     catch (error) {
         console.error('Error updating business:', error);
+        if (error instanceof error_1.NotFoundError)
+            throw error;
         throw new error_1.BadRequestError('Failed to update business. ' + error.message);
     }
 };
@@ -203,6 +206,16 @@ const fetchSingleBusinessWithDetails = async (businessId) => {
         reviews: reviewSummary.reviews,
         totalReviews: reviewSummary.numberOfRatings,
         averageRating: reviewSummary.averageRating,
+        ratingDistribution: reviewSummary.ratingDistribution,
+        ratingBreakdown: reviewSummary.ratingBreakdown,
+        reviewSummary: {
+            totalReviews: reviewSummary.numberOfRatings,
+            averageRating: reviewSummary.averageRating,
+            averageCommunicationRating: reviewSummary.averageCommunicationRating,
+            recommendationPercentage: reviewSummary.serviceAsSeen,
+            ratingDistribution: reviewSummary.ratingDistribution,
+            ratingBreakdown: reviewSummary.ratingBreakdown,
+        },
         totalJobs,
         successfulJobs,
         unsuccessfulJobs,

@@ -5,7 +5,7 @@ import { NextFunction, Request, Response } from "express";
 import * as jobService from "../services/job.service";
 import { IJob, IMilestone, IRecurringJob, IUpdateJob } from "../interfaces/jobs.interface";
 import { JwtPayload } from "jsonwebtoken";
-import { BadRequestError, NotFoundError, UnauthorizedError } from "../errors/error";
+import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError } from "../errors/error";
 import { IProject } from "../interfaces/project.interface";
 import * as projectService from "../services/project.service";
 import { CounterOfferRoleEnum, CounterOfferStatusEnum, ProjectStatusEnum } from "../enums/project.enum";
@@ -465,6 +465,69 @@ export const fetchLikedJobsController = catchAsync(async (req: JwtPayload, res: 
     }
     await jobService.deleteJobById(jobId, userId);
     successResponse(res, StatusCodes.OK, "Job deleted successfully");
+  });
+
+  export const cancelJobController = catchAsync(async (req: JwtPayload, res: Response) => {
+    const userId = String(req.user.id ?? req.user._id);
+    const { jobId } = req.params;
+    const { reason } = req.body;
+    const job: any = await jobService.fetchJobById(jobId);
+
+    if (!job) throw new NotFoundError("Job not found!");
+    if (String(job.userId) !== userId) {
+      throw new ForbiddenError("Only the job owner can cancel this job");
+    }
+
+    const blockReason = jobService.jobCancellationBlockReason(job);
+    if (blockReason) throw new BadRequestError(blockReason);
+    if (await jobService.hasBlockingJobTransaction(jobId)) {
+      throw new BadRequestError(
+        "A payment for this job is pending, processing, or completed; contact support before cancelling",
+      );
+    }
+
+    const previousStatus = job.status;
+    const acceptedProject: any = job.acceptedApplicationId
+      ? await projectService.fetchProjectById(String(job.acceptedApplicationId))
+      : null;
+
+    job.status = JobStatusEnum.cancelled;
+    job.isListed = false;
+    job.cancellation = {
+      reason,
+      previousStatus,
+      cancelledBy: userId,
+      cancelledAt: new Date(),
+    };
+    await job.save();
+
+    if (job.isRecurring || job.recurringJobId) {
+      await jobService.deactivateRecurringJobBySourceJob(jobId);
+    }
+
+    await Project.updateMany(
+      { job: job._id, status: { $nin: [ProjectStatusEnum.completed, ProjectStatusEnum.cancelled] } },
+      { $set: { status: ProjectStatusEnum.cancelled } },
+    );
+
+    if (acceptedProject?.user) {
+      try {
+        await notificationService.createNotification({
+          userId: acceptedProject.user,
+          title: "Job cancelled",
+          message: `${job.title || "A job"} was cancelled by the job owner. Reason: ${reason}`,
+          type: NotificationTypeEnum.job,
+          resourceId: String(job._id),
+          action: "job_cancelled",
+          metadata: { jobId: String(job._id), reason },
+        });
+      } catch (error) {
+        console.error(`Could not create cancellation notification for job ${job._id}:`, error);
+      }
+    }
+
+    const data = await jobService.fetchJobByIdWithDetails(jobId, 1, 5, userId);
+    return successResponse(res, StatusCodes.OK, data);
   });
 
   export const fetchJobApplicantsController = catchAsync(async (req: JwtPayload, res: Response) => {
@@ -1704,29 +1767,16 @@ return successResponse(res,StatusCodes.OK, data);
 });
 
 export const createRecurringJobController = catchAsync( async (req: JwtPayload, res: Response) => {
-  const { jobId, frequency, startDate, endDate, reminderDates} = req.body;
-
-  let jobDetails;
-  let appliedUser;     
-
-  if (jobId) {
-    jobDetails = await jobService.fetchJobByIdWithUserId(jobId);
-    if (!jobDetails) {
-      throw new NotFoundError("Job not found");
-    }
-    appliedUser = jobDetails.acceptedApplicationId!._id;
- 
-  } else {
-    jobDetails = req.body;
-    appliedUser = req.body.artisan;
-    const files = req.files as Express.Multer.File[];
-    if (files && files.length > 0) {
-      const fileObjects = files.map((file) => ({
-        id: new mongoose.Types.ObjectId(),
-        url: file.path, 
-      }));
-      jobDetails.jobFiles = fileObjects;
-    }
+  const { frequency, startDate, endDate, reminderDates} = req.body;
+  const jobDetails = req.body;
+  const appliedUser = req.body.artisan;
+  const files = req.files as Express.Multer.File[];
+  if (files && files.length > 0) {
+    const fileObjects = files.map((file) => ({
+      id: new mongoose.Types.ObjectId(),
+      url: file.path,
+    }));
+    jobDetails.jobFiles = fileObjects;
   }
 
   const user = await authService.findUserByEmailOrUserNameDirectJob(appliedUser);
@@ -1775,9 +1825,70 @@ export const createRecurringJobController = catchAsync( async (req: JwtPayload, 
 
 });
 
+export const convertJobToRecurringController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const { jobId } = req.params;
+  const { frequency, startDate, endDate, reminderDates } = req.body;
+  const job: any = await jobService.fetchJobByIdWithUserId(jobId);
+
+  if (!job) throw new NotFoundError('Job not found');
+  if (String(job.userId) !== String(req.user._id)) {
+    throw new ForbiddenError('You can only convert a job that you own');
+  }
+  if ([JobStatusEnum.draft, JobStatusEnum.in_review, JobStatusEnum.cancelled].includes(job.status)) {
+    throw new BadRequestError(`A job with status ${job.status} cannot be converted to a recurring job`);
+  }
+
+  const assignedArtisanId = job.acceptedApplicationId?.user?._id || job.acceptedApplicationId?.user;
+  if (!assignedArtisanId) {
+    throw new BadRequestError('The job must have an accepted artisan before it can become recurring');
+  }
+
+  const existingPlan = await jobService.fetchRecurringJobBySourceJob(jobId);
+  if (existingPlan) throw new BadRequestError('This job is already recurring');
+
+  const normalizedStartDate = new Date(startDate);
+  const normalizedEndDate = new Date(endDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (normalizedStartDate < today) throw new BadRequestError('Start date cannot be in the past');
+
+  const nextMaintenanceDate = calculateNextMaintenanceDate(normalizedStartDate, frequency);
+  if (nextMaintenanceDate > normalizedEndDate) {
+    throw new BadRequestError('The recurrence end date must include at least one maintenance occurrence');
+  }
+
+  const recurringJob = await jobService.createRecurringJob({
+    jobId: job._id,
+    frequency,
+    startDate: normalizedStartDate,
+    endDate: normalizedEndDate,
+    nextMaintenanceDate,
+    childJobs: [],
+    reminderDates: (reminderDates || []).map((item: any) => ({
+      day: new Date(item.day).toISOString().slice(0, 10),
+      reminded: false,
+    })),
+  } as IRecurringJob);
+
+  try {
+    job.isRecurring = true;
+    job.recurringJobId = recurringJob._id;
+    await job.save();
+  } catch (error) {
+    await recurringJob.deleteOne();
+    throw error;
+  }
+
+  return successResponse(res, StatusCodes.CREATED, {
+    sourceJobId: job._id,
+    isRecurring: true,
+    recurringJob,
+    assignedArtisanId,
+  });
+});
+
 export const fetchAllRecurringJobsController = catchAsync( async (req: JwtPayload, res: Response) => {
-  const userId = req.user.id;
-  console.log(userId)
+  const userId = req.user._id;
   const limit = req.query.limit ? Number(req.query.limit) : 10;
   const page = req.query.page ? Number(req.query.page) : 1;
   const {totalJobs, jobs} = await jobService.fetchAllRecurringJobs(userId, limit, page);

@@ -13,6 +13,47 @@ export const isReviewedbyUser = async(businessId: string, userId: string)=>{
   };
 export const findJobOwnerReview = async (jobId: string, reviewerId: string, ownerId: string) =>
   Review.findOne({ jobId, userId: reviewerId, reviewedUserId: ownerId });
+
+export const buildRatingBreakdown = (
+  distribution: Record<string | number, unknown> = {},
+  suppliedTotal?: number,
+) => {
+  const counts = [5, 4, 3, 2, 1].reduce<Record<number, number>>((result, rating) => {
+    const value = Number(distribution[rating] ?? distribution[String(rating)] ?? 0);
+    result[rating] = Number.isFinite(value) && value > 0 ? value : 0;
+    return result;
+  }, {} as Record<number, number>);
+  const calculatedTotal = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const totalReviews = Number.isFinite(Number(suppliedTotal))
+    ? Math.max(0, Number(suppliedTotal))
+    : calculatedTotal;
+
+  return [5, 4, 3, 2, 1].map((rating) => ({
+    rating,
+    label: `${rating} ${rating === 1 ? "Star" : "Stars"}`,
+    count: counts[rating],
+    percentage: totalReviews > 0
+      ? Number(((counts[rating] / totalReviews) * 100).toFixed(2))
+      : 0,
+  }));
+};
+
+export const buildReviewPagination = (page: number, limit: number, total: number) => {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const pages = Math.ceil(safeTotal / safeLimit);
+
+  return {
+    page: safePage,
+    limit: safeLimit,
+    total: safeTotal,
+    pages,
+    hasNextPage: safePage < pages,
+    hasPreviousPage: safePage > 1,
+  };
+};
+
 export const fetchReviewsForBusiness = async (
   businessId: string,
   page = 1,
@@ -62,6 +103,24 @@ export const fetchReviewsForBusiness = async (
           },
           { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
           {
+            $lookup: {
+              from: "businesses",
+              localField: "businessId",
+              foreignField: "_id",
+              as: "business",
+            },
+          },
+          { $unwind: { path: "$business", preserveNullAndEmptyArrays: true } },
+          {
+            $lookup: {
+              from: "jobs",
+              localField: "jobId",
+              foreignField: "_id",
+              as: "job",
+            },
+          },
+          { $unwind: { path: "$job", preserveNullAndEmptyArrays: true } },
+          {
             $project: {
               _id: 1,
               rating: 1,
@@ -77,6 +136,13 @@ export const fetchReviewsForBusiness = async (
               "user.lastName": 1,
               "user.userName": 1,
               "user.displayImage": 1,
+              "business._id": 1,
+              "business.businessName": 1,
+              "business.uniqueId": 1,
+              "business.displayImage": 1,
+              "job._id": 1,
+              "job.title": 1,
+              "job.status": 1,
             },
           },
         ],
@@ -110,19 +176,162 @@ export const fetchReviewsForBusiness = async (
     };
   const numberOfRatings = Number(summary.numberOfRatings || 0);
   const reviews = (summary.reviews || []).map(normalizeBusinessReview);
+  const ratingDistribution = {
+    5: Number(summary.ratingDistribution?.[5] || 0),
+    4: Number(summary.ratingDistribution?.[4] || 0),
+    3: Number(summary.ratingDistribution?.[3] || 0),
+    2: Number(summary.ratingDistribution?.[2] || 0),
+    1: Number(summary.ratingDistribution?.[1] || 0),
+  };
+  const averageRating = Number(summary.averageRating || 0);
+  const averageCommunicationRating = Number(summary.averageCommunicationRating || 0);
+  const recommendationPercentage = numberOfRatings > 0
+    ? Number(((Number(summary.recommendedCount || 0) / numberOfRatings) * 100).toFixed(2))
+    : 0;
+  const ratingBreakdown = buildRatingBreakdown(ratingDistribution, numberOfRatings);
+  const pagination = buildReviewPagination(pageNumber, limitNumber, numberOfRatings);
 
   return {
-    averageRating: Number(summary.averageRating || 0),
-    averageCommunicationRating: Number(summary.averageCommunicationRating || 0),
-    serviceAsSeen: numberOfRatings > 0
-      ? Number(((Number(summary.recommendedCount || 0) / numberOfRatings) * 100).toFixed(2))
-      : 0,
+    averageRating,
+    averageCommunicationRating,
+    serviceAsSeen: recommendationPercentage,
+    recommendationPercentage,
     numberOfRatings,
-    ratingDistribution: summary.ratingDistribution,
+    totalReviews: numberOfRatings,
+    ratingDistribution,
+    ratingBreakdown,
+    reviewSummary: {
+      totalReviews: numberOfRatings,
+      averageRating,
+      averageCommunicationRating,
+      recommendationPercentage,
+      ratingDistribution,
+      ratingBreakdown,
+    },
     reviews,
+    pagination,
+    filters: { sortBy },
+    // Legacy pagination fields retained for existing frontend clients.
     currentPage: pageNumber,
-    totalPages: Math.ceil(numberOfRatings / limitNumber),
+    totalPages: pagination.pages,
     limit: limitNumber,
+  };
+};
+
+export const fetchReviewsForUser = async (
+  userId: string,
+  businessIds: Array<string | mongoose.Types.ObjectId> = [],
+  page = 1,
+  limit = 10,
+  sortBy: "mostRelevant" | "newest" = "newest",
+  type: "all" | "expert" | "job_owner" = "all",
+) => {
+  const pageNumber = Math.max(1, Number(page) || 1);
+  const limitNumber = Math.min(50, Math.max(1, Number(limit) || 10));
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const normalizedBusinessIds = businessIds.map((id) => new mongoose.Types.ObjectId(String(id)));
+  const expertScope = normalizedBusinessIds.length
+    ? { businessId: { $in: normalizedBusinessIds } }
+    : { businessId: { $in: [] } };
+  const ownerScope = { reviewedUserId: userObjectId };
+  const matchStage: Record<string, unknown> = type === "expert"
+    ? expertScope
+    : type === "job_owner"
+      ? ownerScope
+      : { $or: [expertScope, ownerScope] };
+  const sortStage: Record<string, 1 | -1> = sortBy === "mostRelevant"
+    ? { helpfulCount: -1, createdAt: -1 }
+    : { createdAt: -1 };
+
+  const [result] = await Review.aggregate([
+    { $match: matchStage },
+    {
+      $facet: {
+        stats: [{
+          $group: {
+            _id: null,
+            averageRating: { $avg: "$rating" },
+            numberOfRatings: { $sum: 1 },
+            fiveStar: { $sum: { $cond: [{ $eq: ["$rating", 5] }, 1, 0] } },
+            fourStar: { $sum: { $cond: [{ $eq: ["$rating", 4] }, 1, 0] } },
+            threeStar: { $sum: { $cond: [{ $eq: ["$rating", 3] }, 1, 0] } },
+            twoStar: { $sum: { $cond: [{ $eq: ["$rating", 2] }, 1, 0] } },
+            oneStar: { $sum: { $cond: [{ $eq: ["$rating", 1] }, 1, 0] } },
+            averageCommunicationRating: { $avg: "$rateCommunication" },
+            recommendedCount: { $sum: { $cond: ["$isRecommendVendor", 1, 0] } },
+          },
+        }],
+        reviews: [
+          { $sort: sortStage },
+          { $skip: (pageNumber - 1) * limitNumber },
+          { $limit: limitNumber },
+          {
+            $lookup: {
+              from: "users",
+              localField: "userId",
+              foreignField: "_id",
+              as: "user",
+            },
+          },
+          { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } },
+          {
+            $project: {
+              _id: 1,
+              rating: 1,
+              comment: 1,
+              rateCommunication: 1,
+              isRecommendVendor: 1,
+              helpfulCount: 1,
+              notHelpfulCount: 1,
+              businessId: 1,
+              jobId: 1,
+              projectId: 1,
+              createdAt: 1,
+              updatedAt: 1,
+              reviewType: {
+                $cond: [{ $ne: [{ $ifNull: ["$businessId", null] }, null] }, "expert", "job_owner"],
+              },
+              "user._id": 1,
+              "user.firstName": 1,
+              "user.lastName": 1,
+              "user.userName": 1,
+              "user.displayImage": 1,
+            },
+          },
+        ],
+      },
+    },
+  ]);
+
+  const stats = result?.stats?.[0] || {};
+  const totalReviews = Number(stats.numberOfRatings || 0);
+  const ratingDistribution = {
+    5: Number(stats.fiveStar || 0),
+    4: Number(stats.fourStar || 0),
+    3: Number(stats.threeStar || 0),
+    2: Number(stats.twoStar || 0),
+    1: Number(stats.oneStar || 0),
+  };
+
+  return {
+    averageRating: Number(Number(stats.averageRating || 0).toFixed(1)),
+    averageCommunicationRating: Number(Number(stats.averageCommunicationRating || 0).toFixed(1)),
+    recommendationPercentage: totalReviews > 0
+      ? Number(((Number(stats.recommendedCount || 0) / totalReviews) * 100).toFixed(2))
+      : 0,
+    totalReviews,
+    ratingDistribution,
+    ratingBreakdown: buildRatingBreakdown(ratingDistribution, totalReviews),
+    reviews: (result?.reviews || []).map(normalizeBusinessReview),
+    pagination: {
+      page: pageNumber,
+      limit: limitNumber,
+      total: totalReviews,
+      pages: Math.ceil(totalReviews / limitNumber),
+      hasNextPage: pageNumber * limitNumber < totalReviews,
+      hasPreviousPage: pageNumber > 1,
+    },
+    filters: { sortBy, type },
   };
 };
 
@@ -165,9 +374,12 @@ export const fetchReviewForProduct = async (
   productId: string,
   page = 1,
   limit = 4,
-  search?: string
+  search?: string,
+  sortBy: "mostRelevant" | "newest" = "newest",
 ) => {
-  const skip = (page - 1) * limit;
+  const pageNumber = Math.max(1, Number(page) || 1);
+  const limitNumber = Math.min(50, Math.max(1, Number(limit) || 10));
+  const skip = (pageNumber - 1) * limitNumber;
 
   const matchStage: any = { productId: new mongoose.Types.ObjectId(productId) };
 
@@ -197,9 +409,9 @@ export const fetchReviewForProduct = async (
         ],
 
         reviews: [
-          { $sort: { createdAt: -1 } },
+          { $sort: sortBy === "mostRelevant" ? { helpfulCount: -1, createdAt: -1 } : { createdAt: -1 } },
           { $skip: skip },
-          { $limit: limit },
+          { $limit: limitNumber },
           {
             $lookup: {
               from: "users", 
@@ -215,11 +427,15 @@ export const fetchReviewForProduct = async (
               rating: 1,
               comment: 1,
               helpfulCount: 1,
+              notHelpfulCount: 1,
               helpfulUsers: 1,
+              notHelpfulUsers: 1,
               createdAt: 1,
+              updatedAt: 1,
               "user._id": 1,
               "user.firstName": 1,
               "user.lastName": 1,
+              "user.userName": 1,
               "user.displayImage": 1,
             },
           },
@@ -229,8 +445,8 @@ export const fetchReviewForProduct = async (
 
     {
       $project: {
-        averageRating: { $round: [{ $arrayElemAt: ["$stats.averageRating", 0] }, 1] },
-        numberOfRatings: { $arrayElemAt: ["$stats.numberOfRatings", 0] },
+        averageRating: { $round: [{ $ifNull: [{ $arrayElemAt: ["$stats.averageRating", 0] }, 0] }, 1] },
+        numberOfRatings: { $ifNull: [{ $arrayElemAt: ["$stats.numberOfRatings", 0] }, 0] },
         ratingDistribution: {
           5: { $ifNull: [{ $arrayElemAt: ["$stats.fiveStar", 0] }, 0] },
           4: { $ifNull: [{ $arrayElemAt: ["$stats.fourStar", 0] }, 0] },

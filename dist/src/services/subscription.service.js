@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAllUsersSubscription = exports.fetchAllUserSubscriptionsAdmin = exports.createPromotion = exports.fetchCostPerDay = exports.fetchCostPerClick = exports.fetchAllSubscriptionsAdmin = exports.findExpiredSubscriptions = exports.getSubscriptionById = exports.getActiveSubscriptionWithoutDetails = exports.getActiveSubscription = exports.createSubscription = void 0;
+exports.getAllUsersSubscription = exports.fetchAllUserSubscriptionsAdmin = exports.activatePaidPromotion = exports.getPromotionById = exports.createPromotion = exports.fetchCostPerDay = exports.fetchCostPerClick = exports.fetchAllSubscriptionsAdmin = exports.findExpiredSubscriptions = exports.getSubscriptionById = exports.getActiveSubscriptionWithoutDetails = exports.getActiveSubscription = exports.createSubscription = void 0;
 const suscribtion_enum_1 = require("../enums/suscribtion.enum");
 const subscription_model_1 = __importDefault(require("../models/subscription.model"));
 const app_config_model_1 = __importDefault(require("../models/app-config.model"));
@@ -87,19 +87,46 @@ const fetchAllSubscriptionsAdmin = async (limit, page, search, status) => {
 };
 exports.fetchAllSubscriptionsAdmin = fetchAllSubscriptionsAdmin;
 const fetchCostPerClick = async () => {
-    const config = await app_config_model_1.default.findOne();
+    const config = await app_config_model_1.default.findOneAndUpdate({}, { $setOnInsert: {} }, {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+    });
     return config.costPerClick;
 };
 exports.fetchCostPerClick = fetchCostPerClick;
 const fetchCostPerDay = async () => {
-    const config = await app_config_model_1.default.findOne();
-    return config?.costPerDay ?? 0;
+    const config = await app_config_model_1.default.findOneAndUpdate({}, { $setOnInsert: {} }, {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+    });
+    return config.costPerDay;
 };
 exports.fetchCostPerDay = fetchCostPerDay;
 const createPromotion = async (data) => {
     return await promotion_model_1.default.create(data);
 };
 exports.createPromotion = createPromotion;
+const getPromotionById = async (promotionId) => promotion_model_1.default.findById(promotionId);
+exports.getPromotionById = getPromotionById;
+const activatePaidPromotion = async (promotionId) => {
+    const promotion = await promotion_model_1.default.findById(promotionId);
+    if (!promotion)
+        return null;
+    if (promotion.paymentStatus === 'paid' && promotion.isActive)
+        return promotion;
+    if (promotion.durationDays) {
+        promotion.startDate = new Date();
+        promotion.endDate = new Date(promotion.startDate);
+        promotion.endDate.setDate(promotion.endDate.getDate() + promotion.durationDays);
+    }
+    promotion.paymentStatus = 'paid';
+    promotion.isActive = true;
+    await promotion.save();
+    return promotion;
+};
+exports.activatePaidPromotion = activatePaidPromotion;
 const fetchAllUserSubscriptionsAdmin = async (limit, page, userId) => {
     const skip = (page - 1) * limit;
     const subscriptions = await subscription_model_1.default.find({ userId: userId }).skip(skip).limit(limit).populate('planId', 'name price');

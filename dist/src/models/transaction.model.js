@@ -63,6 +63,7 @@ const transactionSchema = new mongoose_1.Schema({
     vat: { type: Number },
     durationType: { type: String, enum: suscribtion_enum_1.SubscriptionPeriodEnum },
     verificationId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Verification' },
+    promotionId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'Promotion' },
     // === Wallet / payout fields ===
     counterparty: { type: String, trim: true },
     bankAccountId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'BankAccount' },

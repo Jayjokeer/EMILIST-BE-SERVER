@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateRecurringJob = exports.validateUpdateMilestonePayment = exports.validatePostQuote = exports.validateMilestoneRejection = exports.validateMilestoneStatusUpdate = exports.validateAttentionViewed = exports.validateQuoteStatusUpdate = exports.validateDirectJobResponse = exports.validateApplicationStatusUpdate = exports.validateCounterBidResponse = exports.validateCounterBid = exports.validateProjectApplication = exports.validateUpdateJob = exports.validateJob = exports.validateReviewJobOwner = exports.validateJobAnalyticsQuery = exports.validateFetchJobsByStatus = void 0;
+exports.validateCancelJob = exports.validateConvertJobToRecurring = exports.validateRecurringJob = exports.validateUpdateMilestonePayment = exports.validatePostQuote = exports.validateMilestoneRejection = exports.validateMilestoneStatusUpdate = exports.validateAttentionViewed = exports.validateQuoteStatusUpdate = exports.validateDirectJobResponse = exports.validateApplicationStatusUpdate = exports.validateCounterBidResponse = exports.validateCounterBid = exports.validateProjectApplication = exports.validateUpdateJob = exports.validateJob = exports.validateReviewJobOwner = exports.validateJobAnalyticsQuery = exports.validateFetchJobsByStatus = void 0;
 const joi_1 = __importDefault(require("joi"));
 const jobs_enum_1 = require("../enums/jobs.enum");
 const project_enum_1 = require("../enums/project.enum");
@@ -677,7 +677,9 @@ const validateUpdateMilestonePayment = (req, res, next) => {
 exports.validateUpdateMilestonePayment = validateUpdateMilestonePayment;
 const validateRecurringJob = (req, res, next) => {
     const jobValidation = joi_1.default.object({
-        jobId: joi_1.default.string().optional(),
+        jobId: joi_1.default.forbidden().messages({
+            'any.unknown': 'Use PATCH /jobs/{jobId}/convert-to-recurring to convert an existing job',
+        }),
         category: joi_1.default.string().required().messages({
             'string.empty': 'Category is required',
         }),
@@ -765,3 +767,51 @@ const validateRecurringJob = (req, res, next) => {
     next();
 };
 exports.validateRecurringJob = validateRecurringJob;
+const validateConvertJobToRecurring = (req, res, next) => {
+    const schema = joi_1.default.object({
+        frequency: joi_1.default.string().valid(...Object.values(jobs_enum_1.FrequencyEnum)).required(),
+        startDate: joi_1.default.date().iso().required(),
+        endDate: joi_1.default.date().iso().greater(joi_1.default.ref('startDate')).required().messages({
+            'date.greater': 'End date must be after start date',
+        }),
+        reminderDates: joi_1.default.array().items(joi_1.default.object({
+            day: joi_1.default.date().iso().required(),
+        })).default([]),
+    });
+    const { error, value } = schema.validate(req.body, { abortEarly: false });
+    if (error) {
+        res.status(400).json({ errors: error.details.map(detail => detail.message) });
+        return;
+    }
+    const startDate = new Date(value.startDate);
+    const endDate = new Date(value.endDate);
+    const invalidReminder = value.reminderDates.some((item) => {
+        const day = new Date(item.day);
+        return day < startDate || day > endDate;
+    });
+    if (invalidReminder) {
+        res.status(400).json({ errors: ['Reminder dates must fall between startDate and endDate'] });
+        return;
+    }
+    req.body = value;
+    next();
+};
+exports.validateConvertJobToRecurring = validateConvertJobToRecurring;
+const validateCancelJob = (req, res, next) => {
+    const schema = joi_1.default.object({
+        reason: joi_1.default.string().trim().min(5).max(1000).required().messages({
+            'string.empty': 'Cancellation reason is required',
+            'string.min': 'Cancellation reason must be at least 5 characters long',
+            'string.max': 'Cancellation reason cannot exceed 1000 characters',
+            'any.required': 'Cancellation reason is required',
+        }),
+    });
+    const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    if (error) {
+        res.status(400).json({ errors: error.details.map((detail) => detail.message) });
+        return;
+    }
+    req.body = value;
+    next();
+};
+exports.validateCancelJob = validateCancelJob;

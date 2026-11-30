@@ -791,6 +791,24 @@ the "Product Reviews" row), and a static \`disclaimer\` string.`,
         },
       },
     },
+    "/wallet/bank-accounts/{bankAccountId}": {
+      get: {
+        tags: ["Wallet"], summary: "Fetch one saved payout bank account", security: [{ bearerAuth: [] }],
+        parameters: [{ name: "bankAccountId", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Bank account", content: { "application/json": { example: { message: "success", data: { bankAccountId: "64f1a2b3c4d5e6f7a8b9c0ac", bankName: "GTBank", bankCode: "058", accountNumber: "0123456789", accountName: "JOHN DOE", currency: "NGN", isDefault: true } } } } }, "404": { description: "Bank account not found or not owned by user" } },
+      },
+      patch: {
+        tags: ["Wallet"], summary: "Edit or make a payout bank account the default", description: "Ownership is enforced. Changing bankCode, accountNumber, or currency causes the account name to be resolved again and creates a fresh Paystack transfer recipient.", security: [{ bearerAuth: [] }],
+        parameters: [{ name: "bankAccountId", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: { required: true, content: { "application/json": { example: { bankCode: "058", accountNumber: "0123456789", currency: "NGN", isDefault: true } } } },
+        responses: { "200": { description: "Updated bank account", content: { "application/json": { example: { message: "success", data: { bankAccountId: "64f1a2b3c4d5e6f7a8b9c0ac", bankName: "GTBank", bankCode: "058", accountNumber: "0123456789", accountName: "JOHN DOE", currency: "NGN", isDefault: true } } } } }, "400": { description: "Invalid or duplicate bank account" }, "404": { description: "Bank account not found or not owned by user" } },
+      },
+      delete: {
+        tags: ["Wallet"], summary: "Delete a payout bank account", description: "An account with a pending or processing withdrawal cannot be deleted. If the default account is deleted, the newest remaining account becomes the default.", security: [{ bearerAuth: [] }],
+        parameters: [{ name: "bankAccountId", in: "path", required: true, schema: { type: "string" } }],
+        responses: { "200": { description: "Bank account deleted", content: { "application/json": { example: { message: "success", data: { message: "Bank account deleted successfully" } } } } }, "400": { description: "Bank account has an active withdrawal" }, "404": { description: "Bank account not found or not owned by user" } },
+      },
+    },
     "/wallet/withdraw-funds": {
       post: {
         tags: ["Wallet"],
@@ -1140,7 +1158,8 @@ of reviews/comments pulled from the poster's Business profile). Authentication i
 bearer token is supplied, viewer-specific status is derived automatically: \`in review\` for the
 owner, \`applied\` for an applicant, and \`listed\` for other artisans. \`applicationId\` contains
 the authenticated viewer's application ID or null. For card payments, the latest non-failed
-Paystack reference is returned as \`milestones[].paymentInfo.referenceId\`. The internal
+Paystack reference is returned as \`milestones[].paymentInfo.referenceId\`. The owner's display
+name is returned as \`job.jobOwnerName\`, \`job.jobOwner.name\`, and \`job.userId.fullName\`. The internal
 \`applications\` array is not exposed.`,
         security: [{}, { bearerAuth: [] }],
         parameters: [
@@ -1158,6 +1177,7 @@ Paystack reference is returned as \`milestones[].paymentInfo.referenceId\`. The 
                   data: {
                     job: {
                       _id: "64f5c0a1b2c3d4e5f6a7b8c9",
+                      jobOwner: { id: "64e1a2b3c4d5e6f7a8b9c0d1", name: "John Doe", firstName: "John", lastName: "Doe", displayImage: "https://.../john.jpg" },
                       title: "Fix leaking kitchen sink",
                       description: "Kitchen sink has been leaking for 2 days.",
                       jobCategory: "Plumbing",
@@ -2424,7 +2444,7 @@ Leaves a review on the business that completed the job.`,
         summary: "Create a recurring job (maintenance plan)",
         description: `Creates a recurring/maintenance job.
 
-- Provide \`jobId\` to convert an existing job, **or** supply the full job fields to create a new one.
+- This endpoint creates a new recurring job from full job fields. To convert an existing job, use \`PATCH /jobs/{jobId}/convert-to-recurring\`.
 - \`frequency\` accepts \`Weekly\`, \`Monthly\`, \`Quarterly\`.
 - Files (up to 10) go under the \`files\` field.
 Object/array fields (\`duration\`, \`milestones\`, \`reminderDates\`) may be sent as JSON strings in multipart form data; empty optional fields are ignored.`,
@@ -2934,7 +2954,6 @@ required fields for that type. Two media types are supported:
         required: ["category", "service", "title", "description", "duration", "location", "expertLevel", "milestones", "budget", "frequency", "startDate", "endDate"],
         properties: {
           files: { type: "array", items: { type: "string", format: "binary" } },
-          jobId: { type: "string", description: "Optional - convert an existing job into a recurring job" },
           category: { type: "string", example: "Cleaning" },
           service: { type: "string", example: "Janitorial" },
           title: { type: "string", example: "Monthly office cleaning" },

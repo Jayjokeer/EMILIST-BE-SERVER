@@ -77,7 +77,7 @@ var FrequencyEnum;
 (function (FrequencyEnum) {
     FrequencyEnum["weekly"] = "Weekly";
     FrequencyEnum["monthly"] = "Monthly";
-    FrequencyEnum["quarterly"] = "Quarterly ";
+    FrequencyEnum["quarterly"] = "Quarterly";
 })(FrequencyEnum || (exports.FrequencyEnum = FrequencyEnum = {}));
 // ===================== NEW ENUMS FOR REWORK =====================
 var JobUrgencyEnum;

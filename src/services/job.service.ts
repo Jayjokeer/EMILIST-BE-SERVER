@@ -31,6 +31,35 @@ export const resolveJobOwnerName = (owner: any): string | null => {
   return null;
 };
 
+export const jobCancellationBlockReason = (job: any): string | null => {
+  if (!job) return "Job not found";
+  if (job.status === JobStatusEnum.cancelled) return "Job has already been cancelled";
+  if (job.isClosed || job.status === JobStatusEnum.complete) {
+    return "A completed or closed job cannot be cancelled";
+  }
+
+  const milestones = Array.isArray(job.milestones) ? job.milestones : [];
+  if (milestones.some((milestone: any) => milestone?.invoice?.disputeStatus === "open")) {
+    return "Resolve all milestone disputes before cancelling this job";
+  }
+  if (milestones.some((milestone: any) =>
+    [MilestonePaymentStatus.paid, MilestonePaymentStatus.processing].includes(milestone?.paymentStatus)
+  )) {
+    return "A job with a paid or processing milestone cannot be cancelled; contact support instead";
+  }
+
+  return null;
+};
+
+export const hasBlockingJobTransaction = async (jobId: string): Promise<boolean> => {
+  const transaction = await Transaction.exists({
+    jobId,
+    serviceType: ServiceEnum.job,
+    status: { $in: [TransactionEnum.pending, TransactionEnum.processing, TransactionEnum.completed] },
+  });
+  return Boolean(transaction);
+};
+
 export const normalizeJobStatus = (status?: string | null): string | null => {
   if (!status) return null;
   const value = String(status).toLowerCase().trim();
@@ -758,6 +787,17 @@ export const fetchJobByIdWithDetails = async (
   const publicJob = {
     ...jobWithAttention,
     jobOwnerName,
+    jobOwner: jobWithAttention.userId && typeof jobWithAttention.userId === "object"
+      ? {
+          id: (jobWithAttention.userId as any)._id,
+          name: jobOwnerName,
+          firstName: (jobWithAttention.userId as any).firstName ?? null,
+          lastName: (jobWithAttention.userId as any).lastName ?? null,
+          displayImage: (jobWithAttention.userId as any).displayImage
+            ?? (jobWithAttention.userId as any).profileImage
+            ?? null,
+        }
+      : { id: jobWithAttention.userId, name: jobOwnerName },
     userId: jobWithAttention.userId && typeof jobWithAttention.userId === "object"
       ? {
           ...jobWithAttention.userId,
@@ -1630,10 +1670,19 @@ export const createRecurringJob = async (payload: IRecurringJob)=>{
   return await RecurringJob.create(payload);
 };
 
+export const fetchRecurringJobBySourceJob = async (jobId: string) => {
+  return RecurringJob.findOne({ jobId });
+};
+
+export const deactivateRecurringJobBySourceJob = async (jobId: string) => {
+  return RecurringJob.updateMany({ jobId }, { $set: { isActive: false } });
+};
+
 export const findRecurringJobsDue = async (today: Date) => {
   const normalizedToday = startOfDay(today); 
 
   return await RecurringJob.find({
+    isActive: { $ne: false },
     nextMaintenanceDate: { $lte: normalizedToday }, 
     endDate: { $gte: normalizedToday }, 
   });
@@ -1643,6 +1692,7 @@ export const findRecurringJobsWithReminders = async (today: Date) => {
   const formattedDate = format(today, 'yyyy-MM-dd'); 
 
   return await RecurringJob.find({
+    isActive: { $ne: false },
     'reminderDates.day': formattedDate, 
   });
 };
@@ -1655,21 +1705,16 @@ export const activePendingJobs = async () => {
 };
 
 export const fetchAllRecurringJobs = async (userId: string, limit: number, page: number) => {
-
-const jobs = await RecurringJob.find()
-  .populate({
-    path: "jobId",
-    match: { userId }, 
-  })
-  .limit(limit)
-  .skip((page - 1) * limit)
-  .then(results => results.filter(r => r.jobId)); 
-
-const totalJobs = await RecurringJob.countDocuments()
-  .populate({
-    path: "jobId",
-    match: { userId }, 
-  })
+  const ownedJobIds = await Jobs.find({ userId }).distinct('_id');
+  const query = { jobId: { $in: ownedJobIds } };
+  const [jobs, totalJobs] = await Promise.all([
+    RecurringJob.find(query)
+      .populate('jobId')
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .skip((page - 1) * limit),
+    RecurringJob.countDocuments(query),
+  ]);
 
   return{
     totalJobs,
