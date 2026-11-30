@@ -18,6 +18,25 @@ const validate = (schema: Joi.ObjectSchema) =>
     next();
   };
 
+export const validateAdminMaterialSummaryQuery = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    range: Joi.string().lowercase().valid("7d", "30d", "90d", "12m").optional(),
+    startDate: Joi.string().isoDate().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: Joi.string().isoDate().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }).and("startDate", "endDate");
+  const { error, value } = schema.validate(req.query, { abortEarly: false, stripUnknown: true });
+  if (error) {
+    res.status(400).json({ errors: error.details.map((detail) => detail.message) });
+    return;
+  }
+  if (value.startDate && new Date(value.endDate) < new Date(value.startDate)) {
+    res.status(400).json({ errors: ["endDate must be on or after startDate"] });
+    return;
+  }
+  req.query = value;
+  next();
+};
+
 export const validateCreateAdminInvitation = validate(Joi.object({
   fullName: Joi.string().trim().min(2),
   firstName: Joi.string().trim().min(1).max(60),

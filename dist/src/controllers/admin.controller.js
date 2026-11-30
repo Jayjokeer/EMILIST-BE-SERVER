@@ -189,8 +189,11 @@ exports.resolveSupportRequestController = (0, error_handler_1.catchAsync)(async 
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, ticket);
 });
 exports.adminMaterialSummaryController = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const range = typeof req.query.range === "string" ? req.query.range : undefined;
-    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, await adminMaterialService.fetchAdminMaterialSummary(range));
+    return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, await adminMaterialService.fetchAdminMaterialSummary({
+        range: typeof req.query.range === "string" ? req.query.range : undefined,
+        startDate: typeof req.query.startDate === "string" ? req.query.startDate : undefined,
+        endDate: typeof req.query.endDate === "string" ? req.query.endDate : undefined,
+    }));
 });
 exports.adminMaterialsController = (0, error_handler_1.catchAsync)(async (req, res) => {
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, await adminMaterialService.fetchAdminMaterials(req.query));

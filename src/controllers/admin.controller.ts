@@ -199,8 +199,11 @@ export const resolveSupportRequestController = catchAsync(async (req: Request, r
 });
 
 export const adminMaterialSummaryController = catchAsync(async (req: Request, res: Response) => {
-  const range = typeof req.query.range === "string" ? req.query.range : undefined;
-  return successResponse(res, StatusCodes.OK, await adminMaterialService.fetchAdminMaterialSummary(range));
+  return successResponse(res, StatusCodes.OK, await adminMaterialService.fetchAdminMaterialSummary({
+    range: typeof req.query.range === "string" ? req.query.range : undefined,
+    startDate: typeof req.query.startDate === "string" ? req.query.startDate : undefined,
+    endDate: typeof req.query.endDate === "string" ? req.query.endDate : undefined,
+  }));
 });
 
 export const adminMaterialsController = catchAsync(async (req: Request, res: Response) => {

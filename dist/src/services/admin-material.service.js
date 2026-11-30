@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrders = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
+exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrders = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialSummaryRange = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
 const mongoose_1 = require("mongoose");
 const error_1 = require("../errors/error");
 const product_model_1 = __importDefault(require("../models/product.model"));
@@ -77,8 +77,30 @@ const materialComparison = async (model, filter, dateField, range) => {
     ]);
     return { current, previous, percentageChange: (0, admin_overview_service_1.percentageChange)(current, previous) };
 };
-const fetchAdminMaterialSummary = async (rangeValue) => {
-    const range = (0, admin_overview_service_1.overviewRange)(rangeValue);
+const materialSummaryRange = (rangeValue, startDateValue, endDateValue, now = new Date()) => {
+    if (!startDateValue || !endDateValue)
+        return (0, admin_overview_service_1.overviewRange)(rangeValue, now);
+    const currentStart = new Date(`${startDateValue}T00:00:00.000Z`);
+    const currentEnd = new Date(`${endDateValue}T23:59:59.999Z`);
+    if (Number.isNaN(currentStart.getTime()) || Number.isNaN(currentEnd.getTime()) || currentEnd < currentStart) {
+        throw new error_1.BadRequestError("startDate and endDate must define a valid date range");
+    }
+    const periodMilliseconds = currentEnd.getTime() - currentStart.getTime() + 1;
+    const previousEnd = currentStart;
+    const previousStart = new Date(currentStart.getTime() - periodMilliseconds);
+    return {
+        range: "custom",
+        days: Math.ceil(periodMilliseconds / (24 * 60 * 60 * 1000)),
+        currentStart,
+        currentEnd,
+        previousStart,
+        previousEnd,
+    };
+};
+exports.materialSummaryRange = materialSummaryRange;
+const fetchAdminMaterialSummary = async (filters = {}) => {
+    const normalizedFilters = typeof filters === "string" ? { range: filters } : filters;
+    const range = (0, exports.materialSummaryRange)(normalizedFilters.range, normalizedFilters.startDate, normalizedFilters.endDate);
     const [activeListings, newOrders, deliveriesInProgress, returnedOrders, cancelledOrders, comparisons] = await Promise.all([
         product_model_1.default.countDocuments({ status: "active", isDeleted: false }),
         order_model_1.default.countDocuments({ createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
@@ -95,6 +117,13 @@ const fetchAdminMaterialSummary = async (rangeValue) => {
     ]);
     return {
         range: range.range,
+        filters: {
+            range: range.range,
+            startDate: range.currentStart.toISOString(),
+            endDate: range.currentEnd.toISOString(),
+            previousStartDate: range.previousStart.toISOString(),
+            previousEndDate: range.previousEnd.toISOString(),
+        },
         activeListings, newOrders, deliveriesInProgress, returnedOrders, cancelledOrders,
         changes: {
             activeListings: comparisons[0], newOrders: comparisons[1], deliveriesInProgress: comparisons[2],

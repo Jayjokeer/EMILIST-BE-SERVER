@@ -36,8 +36,42 @@ const materialComparison = async (model: any, filter: any, dateField: string, ra
   return { current, previous, percentageChange: percentageChange(current, previous) };
 };
 
-export const fetchAdminMaterialSummary = async (rangeValue?: string) => {
-  const range = overviewRange(rangeValue);
+export const materialSummaryRange = (
+  rangeValue?: string,
+  startDateValue?: string,
+  endDateValue?: string,
+  now = new Date(),
+) => {
+  if (!startDateValue || !endDateValue) return overviewRange(rangeValue, now);
+
+  const currentStart = new Date(`${startDateValue}T00:00:00.000Z`);
+  const currentEnd = new Date(`${endDateValue}T23:59:59.999Z`);
+  if (Number.isNaN(currentStart.getTime()) || Number.isNaN(currentEnd.getTime()) || currentEnd < currentStart) {
+    throw new BadRequestError("startDate and endDate must define a valid date range");
+  }
+  const periodMilliseconds = currentEnd.getTime() - currentStart.getTime() + 1;
+  const previousEnd = currentStart;
+  const previousStart = new Date(currentStart.getTime() - periodMilliseconds);
+
+  return {
+    range: "custom",
+    days: Math.ceil(periodMilliseconds / (24 * 60 * 60 * 1000)),
+    currentStart,
+    currentEnd,
+    previousStart,
+    previousEnd,
+  };
+};
+
+export const fetchAdminMaterialSummary = async (
+  filters: string | { range?: string; startDate?: string; endDate?: string } = {},
+) => {
+  const normalizedFilters = typeof filters === "string" ? { range: filters } : filters;
+  const range = materialSummaryRange(
+    normalizedFilters.range,
+    normalizedFilters.startDate,
+    normalizedFilters.endDate,
+  );
   const [activeListings, newOrders, deliveriesInProgress, returnedOrders, cancelledOrders, comparisons] = await Promise.all([
     Product.countDocuments({ status: "active", isDeleted: false }),
     Order.countDocuments({ createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
@@ -54,6 +88,13 @@ export const fetchAdminMaterialSummary = async (rangeValue?: string) => {
   ]);
   return {
     range: range.range,
+    filters: {
+      range: range.range,
+      startDate: range.currentStart.toISOString(),
+      endDate: range.currentEnd.toISOString(),
+      previousStartDate: range.previousStart.toISOString(),
+      previousEndDate: range.previousEnd.toISOString(),
+    },
     activeListings, newOrders, deliveriesInProgress, returnedOrders, cancelledOrders,
     changes: {
       activeListings: comparisons[0], newOrders: comparisons[1], deliveriesInProgress: comparisons[2],

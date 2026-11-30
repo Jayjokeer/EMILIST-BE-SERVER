@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateJobPaymentAdmin = exports.validateAddUserAdmin = exports.validateAdminWithdrawalDecision = exports.validateAdminOrderReturn = exports.validateAdminMaterialDelist = exports.validateAdminJobAction = exports.validateAssignSupportRequest = exports.validateResolveSupportRequest = exports.validateSupportNote = exports.validateSupportReply = exports.validateUpdateSupportRequest = exports.validateCreateInvoiceDispute = exports.validateCreateSupportRequest = exports.validateAdminCustomerMessage = exports.validateCustomerWalletAdjustment = exports.validateCustomerReactivation = exports.validateCustomerSuspension = exports.validateUpdateCustomerProfile = exports.validateCreateCustomer = exports.validateAdminPasswordResetComplete = exports.validateAdminPasswordResetMfa = exports.validateAdminPasswordResetRequest = exports.validateAdminMfaEnrollment = exports.validateAdminMfaLogin = exports.validateAdminLogin = exports.validateAdminInvitationToken = exports.validateAdminAuthenticator = exports.validateAdminPasswordSetup = exports.validateAdminProfileUpdate = exports.validateSpotlightSettings = exports.validateSubscriptionPrices = exports.validatePlatformSettings = exports.validateAdminReportExport = exports.validateCreateAdminInvitation = void 0;
+exports.validateJobPaymentAdmin = exports.validateAddUserAdmin = exports.validateAdminWithdrawalDecision = exports.validateAdminOrderReturn = exports.validateAdminMaterialDelist = exports.validateAdminJobAction = exports.validateAssignSupportRequest = exports.validateResolveSupportRequest = exports.validateSupportNote = exports.validateSupportReply = exports.validateUpdateSupportRequest = exports.validateCreateInvoiceDispute = exports.validateCreateSupportRequest = exports.validateAdminCustomerMessage = exports.validateCustomerWalletAdjustment = exports.validateCustomerReactivation = exports.validateCustomerSuspension = exports.validateUpdateCustomerProfile = exports.validateCreateCustomer = exports.validateAdminPasswordResetComplete = exports.validateAdminPasswordResetMfa = exports.validateAdminPasswordResetRequest = exports.validateAdminMfaEnrollment = exports.validateAdminMfaLogin = exports.validateAdminLogin = exports.validateAdminInvitationToken = exports.validateAdminAuthenticator = exports.validateAdminPasswordSetup = exports.validateAdminProfileUpdate = exports.validateSpotlightSettings = exports.validateSubscriptionPrices = exports.validatePlatformSettings = exports.validateAdminReportExport = exports.validateCreateAdminInvitation = exports.validateAdminMaterialSummaryQuery = void 0;
 const joi_1 = __importDefault(require("joi"));
 const jobs_enum_1 = require("../enums/jobs.enum");
 const user_enums_1 = require("../enums/user.enums");
@@ -20,6 +20,25 @@ const validate = (schema) => (req, res, next) => {
     req.body = value;
     next();
 };
+const validateAdminMaterialSummaryQuery = (req, res, next) => {
+    const schema = joi_1.default.object({
+        range: joi_1.default.string().lowercase().valid("7d", "30d", "90d", "12m").optional(),
+        startDate: joi_1.default.string().isoDate().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        endDate: joi_1.default.string().isoDate().pattern(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    }).and("startDate", "endDate");
+    const { error, value } = schema.validate(req.query, { abortEarly: false, stripUnknown: true });
+    if (error) {
+        res.status(400).json({ errors: error.details.map((detail) => detail.message) });
+        return;
+    }
+    if (value.startDate && new Date(value.endDate) < new Date(value.startDate)) {
+        res.status(400).json({ errors: ["endDate must be on or after startDate"] });
+        return;
+    }
+    req.query = value;
+    next();
+};
+exports.validateAdminMaterialSummaryQuery = validateAdminMaterialSummaryQuery;
 exports.validateCreateAdminInvitation = validate(joi_1.default.object({
     fullName: joi_1.default.string().trim().min(2),
     firstName: joi_1.default.string().trim().min(1).max(60),

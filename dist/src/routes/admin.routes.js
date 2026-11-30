@@ -72,7 +72,7 @@ router.route("/support-requests/:requestId/notes").post(current_user_1.adminAuth
 router.route("/support-requests/:requestId/resolve").post(current_user_1.adminAuth, admin_validation_1.validateResolveSupportRequest, adminController.resolveSupportRequestController);
 router.route("/support-requests/:requestId").get(current_user_1.adminAuth, adminController.supportRequestController);
 router.route("/support-requests/:requestId").patch(current_user_1.adminAuth, admin_validation_1.validateUpdateSupportRequest, adminController.updateSupportRequestController);
-router.route("/materials/summary").get(current_user_1.adminAuth, adminController.adminMaterialSummaryController);
+router.route("/materials/summary").get(current_user_1.adminAuth, admin_validation_1.validateAdminMaterialSummaryQuery, adminController.adminMaterialSummaryController);
 router.route("/materials/products").get(current_user_1.adminAuth, adminController.adminMaterialsController);
 router.route("/materials/products/:productId/details").get(current_user_1.adminAuth, adminController.adminMaterialDetailsController);
 router.route("/materials/products/:productId/reviews").get(current_user_1.adminAuth, adminController.adminMaterialReviewsController);

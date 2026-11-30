@@ -34,6 +34,7 @@ import {
   validateSubscriptionPrices,
   validateSpotlightSettings,
   validateAdminProfileUpdate,
+  validateAdminMaterialSummaryQuery,
 } from "../validations/admin.validation";
 import { applySupportImageAttachments, multipleUpload, singleUpload, supportImageUpload } from "../utils/image-upload";
 import { validateJob } from "../validations/job.validation";
@@ -71,7 +72,7 @@ router.route("/support-requests/:requestId/notes").post(adminAuth, validateSuppo
 router.route("/support-requests/:requestId/resolve").post(adminAuth, validateResolveSupportRequest, adminController.resolveSupportRequestController);
 router.route("/support-requests/:requestId").get(adminAuth, adminController.supportRequestController);
 router.route("/support-requests/:requestId").patch(adminAuth, validateUpdateSupportRequest, adminController.updateSupportRequestController);
-router.route("/materials/summary").get(adminAuth, adminController.adminMaterialSummaryController);
+router.route("/materials/summary").get(adminAuth, validateAdminMaterialSummaryQuery, adminController.adminMaterialSummaryController);
 router.route("/materials/products").get(adminAuth, adminController.adminMaterialsController);
 router.route("/materials/products/:productId/details").get(adminAuth, adminController.adminMaterialDetailsController);
 router.route("/materials/products/:productId/reviews").get(adminAuth, adminController.adminMaterialReviewsController);
