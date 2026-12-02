@@ -65,6 +65,7 @@ const querySchema = (name: string) => {
   if (['page', 'limit', 'hours', 'year', 'month'].includes(name)) {
     return { type: 'integer', minimum: name === 'page' || name === 'limit' ? 1 : undefined };
   }
+  if (name === 'isHelpful') return { type: 'boolean' };
   if (/^(?:startDate|endDate|date)$/i.test(name)) return { type: 'string', format: 'date' };
   if (/Id$/.test(name)) return { type: 'string', pattern: '^[a-fA-F0-9]{24}$' };
   return { type: 'string' };
@@ -160,6 +161,27 @@ const routes: RouteDoc[] = [
         reviews: [{ _id: id, reviewType: 'expert', businessId, jobId: null, business: { _id: businessId, businessName: 'FlowMaster Plumbing Services', uniqueId: 'ABC123', displayImage: null }, job: null, rating: 5, comment: 'Excellent work and communication.', note: 'Excellent work and communication.', rateCommunication: 5, isRecommendVendor: true, helpfulCount: 2, notHelpfulCount: 0, reviewedAt: '2026-11-27T09:00:00.000Z', user: { _id: id, fullName: 'John Smith', userName: 'johnsmith', displayImage: null, profileImage: null } }],
         pagination: { page: 1, limit: 10, total: 5, pages: 1, hasNextPage: false, hasPreviousPage: false },
         filters: { sortBy: 'newest', type: 'all' },
+      },
+    },
+  },
+  {
+    path: '/auth/user-review/{reviewId}/helpful',
+    method: 'post',
+    tag: 'Auth',
+    summary: 'Toggle whether a job-owner review is helpful or not helpful',
+    description: 'Authenticated endpoint for reviews written about users/job owners. Pass isHelpful=true to toggle a helpful vote, or isHelpful=false to toggle a not-helpful vote. Selecting one removes the opposite vote. Sending the same value again removes the existing vote.',
+    queryParams: ['isHelpful'],
+    successStatus: '200',
+    responseExample: {
+      message: 'success',
+      data: {
+        reviewId: id,
+        reviewType: 'user',
+        reviewedUserId: '64e1a2b3c4d5e6f7a8b9c0d2',
+        helpfulCount: 3,
+        notHelpfulCount: 0,
+        isHelpful: true,
+        isNotHelpful: false,
       },
     },
   },
@@ -394,7 +416,16 @@ const routes: RouteDoc[] = [
   { path: '/material/fetch-product-reviews/{productId}', method: 'get', tag: 'Materials', summary: 'Fetch product reviews', auth: false, queryParams: ['page', 'limit', 'sortBy'] },
   { path: '/material/flag-product/{productId}', method: 'post', tag: 'Materials', summary: 'Flag a product', bodyExample: { reason: 'Misleading listing' }, successStatus: '200' },
   { path: '/material/unflag-product/{productId}', method: 'patch', tag: 'Materials', summary: 'Remove a product flag' },
-  { path: '/material/review/{reviewId}/helpful', method: 'post', tag: 'Materials', summary: 'Toggle product review helpful status', successStatus: '200' },
+  {
+    path: '/material/review/{reviewId}/helpful',
+    method: 'post',
+    tag: 'Materials',
+    summary: 'Toggle product review helpful status',
+    description: 'Pass isHelpful=true to toggle a helpful vote or isHelpful=false to toggle a not-helpful vote. Selecting one removes the opposite vote, and selecting the same one again removes that vote.',
+    queryParams: ['isHelpful'],
+    successStatus: '200',
+    responseExample: { message: 'success', data: { helpfulCount: 3, notHelpfulCount: 0, isHelpful: true, isNotHelpful: false } },
+  },
 
   // Transactions not covered by the detailed transaction section
   { path: '/transaction/fetch-single-transaction/{transactionId}', method: 'get', tag: 'Transactions', summary: 'Fetch a transaction (admin)' },

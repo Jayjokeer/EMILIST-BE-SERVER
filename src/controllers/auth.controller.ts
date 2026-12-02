@@ -25,6 +25,7 @@ import { sub } from "date-fns";
 import * as jobService from "../services/job.service";
 import * as businessService from "../services/business.service";
 import * as productService from "../services/product.service";
+import * as reviewService from "../services/review.service";
 import * as newsLetterService from "../services/newsletter.service";
 import * as verificationService from "../services/verification.service";
 import { extractProfileDto } from "../helpers/validation.helper";
@@ -765,6 +766,14 @@ export const getUserReviewsController = catchAsync(async (req: JwtPayload, res: 
     sortBy as 'newest' | 'mostRelevant',
     type as 'all' | 'expert' | 'job_owner',
   );
+  return successResponse(res, StatusCodes.OK, data);
+});
+
+export const toggleUserReviewHelpfulController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const userId = String(req.user._id || req.user.id);
+  const { reviewId } = req.params;
+  const isHelpful = req.query.isHelpful === true || req.query.isHelpful === 'true';
+  const data = await reviewService.toggleUserReviewHelpful(reviewId, userId, isHelpful);
   return successResponse(res, StatusCodes.OK, data);
 });
 

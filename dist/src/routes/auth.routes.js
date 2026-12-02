@@ -94,6 +94,7 @@ router.post("/log-out", current_user_1.userAuth, authController.logoutController
 router.route("/update-profile").patch(current_user_1.userAuth, auth_validation_1.validateUpdateUser, image_upload_1.singleUpload, authController.updateUserController);
 router.route("/change-password").patch(current_user_1.userAuth, auth_validation_1.validateChangePassword, authController.changePasswordController);
 router.route("/current-user").get(current_user_1.userAuth, authController.currentUserController);
+router.route("/user-review/:reviewId/helpful").post(current_user_1.userAuth, auth_validation_1.validateUserReviewHelpful, authController.toggleUserReviewHelpfulController);
 router.route("/deactivate-user").patch(current_user_1.userAuth, authController.deactivateUserController);
 router.route("/get-specific-user").get(current_user_1.userAuth, authController.findUserController);
 router.route("/invite-user").get(current_user_1.userAuth, authController.inviteUserController);

@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validateUpdateUser = exports.validatePaymentForVerification = exports.validateChangePassword = exports.validateUpdateAccountDetails = exports.validatePasswordOtp = exports.validateAdminTriggeredPasswordReset = exports.validateResetPassword = exports.validateForgetPassword = exports.validateVerifyEmail = exports.validateLoginUser = exports.validateRegisterUser = exports.validatePublicUserReviewsQuery = exports.validatePublicUserId = void 0;
+exports.validateUpdateUser = exports.validatePaymentForVerification = exports.validateChangePassword = exports.validateUpdateAccountDetails = exports.validatePasswordOtp = exports.validateAdminTriggeredPasswordReset = exports.validateResetPassword = exports.validateForgetPassword = exports.validateVerifyEmail = exports.validateLoginUser = exports.validateRegisterUser = exports.validateUserReviewHelpful = exports.validatePublicUserReviewsQuery = exports.validatePublicUserId = void 0;
 const joi_1 = __importDefault(require("joi"));
 const transaction_enum_1 = require("../enums/transaction.enum");
 const validatePublicUserId = (req, res, next) => {
@@ -35,6 +35,32 @@ const validatePublicUserReviewsQuery = (req, res, next) => {
     next();
 };
 exports.validatePublicUserReviewsQuery = validatePublicUserReviewsQuery;
+const validateUserReviewHelpful = (req, res, next) => {
+    const schema = joi_1.default.object({
+        reviewId: joi_1.default.string().hex().length(24).required().messages({
+            'string.hex': 'reviewId must only contain hexadecimal characters',
+            'string.length': 'reviewId must be 24 characters long',
+            'any.required': 'reviewId is required',
+        }),
+        isHelpful: joi_1.default.boolean().required().messages({
+            'boolean.base': 'isHelpful must be true or false',
+            'any.required': 'isHelpful is required',
+        }),
+    });
+    const { error, value } = schema.validate({ reviewId: req.params.reviewId, isHelpful: req.query.isHelpful }, { abortEarly: false, convert: true });
+    if (error) {
+        res.status(400).json({
+            code: 400,
+            status: 'fail',
+            message: error.details.map((detail) => detail.message).join(', '),
+        });
+        return;
+    }
+    req.params.reviewId = value.reviewId;
+    req.query.isHelpful = value.isHelpful;
+    next();
+};
+exports.validateUserReviewHelpful = validateUserReviewHelpful;
 const validateRegisterUser = (req, res, next) => {
     const schema = joi_1.default.object({
         email: joi_1.default.string().email().required().messages({

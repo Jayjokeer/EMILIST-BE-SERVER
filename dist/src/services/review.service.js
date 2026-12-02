@@ -3,9 +3,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.fetchReviewForProduct = exports.normalizeBusinessReview = exports.fetchReviewsForUser = exports.fetchReviewsForBusiness = exports.buildReviewPagination = exports.buildRatingBreakdown = exports.findJobOwnerReview = exports.isReviewedbyUser = exports.isUserReviewed = exports.addReview = void 0;
+exports.fetchReviewForProduct = exports.normalizeBusinessReview = exports.fetchReviewsForUser = exports.fetchReviewsForBusiness = exports.buildReviewPagination = exports.buildRatingBreakdown = exports.toggleUserReviewHelpful = exports.findJobOwnerReview = exports.isReviewedbyUser = exports.isUserReviewed = exports.addReview = void 0;
 const review_model_1 = __importDefault(require("../models/review.model"));
 const mongoose_1 = __importDefault(require("mongoose"));
+const error_1 = require("../errors/error");
 const addReview = async (payload) => {
     return await review_model_1.default.create(payload);
 };
@@ -20,6 +21,50 @@ const isReviewedbyUser = async (businessId, userId) => {
 exports.isReviewedbyUser = isReviewedbyUser;
 const findJobOwnerReview = async (jobId, reviewerId, ownerId) => review_model_1.default.findOne({ jobId, userId: reviewerId, reviewedUserId: ownerId });
 exports.findJobOwnerReview = findJobOwnerReview;
+/**
+ * Toggle the authenticated user's helpful/not-helpful vote on a review that
+ * was written about a job owner. Product and business reviews must use their
+ * own review endpoints so a review id cannot accidentally cross scopes.
+ */
+const toggleUserReviewHelpful = async (reviewId, userId, isHelpful) => {
+    const review = await review_model_1.default.findById(reviewId);
+    if (!review) {
+        throw new error_1.NotFoundError("Review not found");
+    }
+    if (!review.reviewedUserId) {
+        throw new error_1.BadRequestError("This review is not a user review");
+    }
+    const voterId = new mongoose_1.default.Types.ObjectId(userId);
+    const helpfulUsers = review.helpfulUsers || [];
+    const notHelpfulUsers = review.notHelpfulUsers || [];
+    const isInHelpful = helpfulUsers.some((id) => id.equals(voterId));
+    const isInNotHelpful = notHelpfulUsers.some((id) => id.equals(voterId));
+    if (isHelpful) {
+        review.notHelpfulUsers = notHelpfulUsers.filter((id) => !id.equals(voterId));
+        review.helpfulUsers = isInHelpful
+            ? helpfulUsers.filter((id) => !id.equals(voterId))
+            : [...helpfulUsers, voterId];
+    }
+    else {
+        review.helpfulUsers = helpfulUsers.filter((id) => !id.equals(voterId));
+        review.notHelpfulUsers = isInNotHelpful
+            ? notHelpfulUsers.filter((id) => !id.equals(voterId))
+            : [...notHelpfulUsers, voterId];
+    }
+    review.helpfulCount = review.helpfulUsers.length;
+    review.notHelpfulCount = review.notHelpfulUsers.length;
+    await review.save();
+    return {
+        reviewId: review._id,
+        reviewType: "user",
+        reviewedUserId: review.reviewedUserId,
+        helpfulCount: review.helpfulCount,
+        notHelpfulCount: review.notHelpfulCount,
+        isHelpful: review.helpfulUsers.some((id) => id.equals(voterId)),
+        isNotHelpful: review.notHelpfulUsers.some((id) => id.equals(voterId)),
+    };
+};
+exports.toggleUserReviewHelpful = toggleUserReviewHelpful;
 const buildRatingBreakdown = (distribution = {}, suppliedTotal) => {
     const counts = [5, 4, 3, 2, 1].reduce((result, rating) => {
         const value = Number(distribution[rating] ?? distribution[String(rating)] ?? 0);

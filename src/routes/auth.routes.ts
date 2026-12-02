@@ -3,7 +3,7 @@ import * as authController from "../controllers/auth.controller";
 import { optionalUserAuth, userAuth } from "../middlewares/current-user";
 import { multipleUpload, singleUpload } from "../utils/image-upload";
 import passport from "passport";
-import { validateAdminTriggeredPasswordReset, validateRegisterUser, validateLoginUser, validateVerifyEmail, validateForgetPassword, validateResetPassword, validateChangePassword, validateUpdateAccountDetails, validatePaymentForVerification, validateUpdateUser, validatePasswordOtp, validatePublicUserId, validatePublicUserReviewsQuery } from "../validations/auth.validation";
+import { validateAdminTriggeredPasswordReset, validateRegisterUser, validateLoginUser, validateVerifyEmail, validateForgetPassword, validateResetPassword, validateChangePassword, validateUpdateAccountDetails, validatePaymentForVerification, validateUpdateUser, validatePasswordOtp, validatePublicUserId, validatePublicUserReviewsQuery, validateUserReviewHelpful } from "../validations/auth.validation";
 import *  as paymentController from "../controllers/payment.controller";
 import { resolveFrontendOrigin } from "../utils/frontend-origin";
 
@@ -68,6 +68,7 @@ router.post("/log-out", userAuth, authController.logoutController);
 router.route("/update-profile").patch(userAuth,validateUpdateUser,singleUpload,authController.updateUserController);
 router.route("/change-password").patch(userAuth,validateChangePassword, authController.changePasswordController);
 router.route("/current-user").get(userAuth,authController.currentUserController);
+router.route("/user-review/:reviewId/helpful").post(userAuth, validateUserReviewHelpful, authController.toggleUserReviewHelpfulController);
 router.route("/deactivate-user").patch(userAuth,authController.deactivateUserController);
 router.route("/get-specific-user").get(userAuth,authController.findUserController);
 router.route("/invite-user").get(userAuth,authController.inviteUserController);

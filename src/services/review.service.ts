@@ -1,5 +1,6 @@
 import Review from "../models/review.model";
 import mongoose from "mongoose";
+import { BadRequestError, NotFoundError } from "../errors/error";
 
 export const addReview = async(payload: any)=>{
     return await Review.create(payload);
@@ -13,6 +14,61 @@ export const isReviewedbyUser = async(businessId: string, userId: string)=>{
   };
 export const findJobOwnerReview = async (jobId: string, reviewerId: string, ownerId: string) =>
   Review.findOne({ jobId, userId: reviewerId, reviewedUserId: ownerId });
+
+/**
+ * Toggle the authenticated user's helpful/not-helpful vote on a review that
+ * was written about a job owner. Product and business reviews must use their
+ * own review endpoints so a review id cannot accidentally cross scopes.
+ */
+export const toggleUserReviewHelpful = async (
+  reviewId: string,
+  userId: string,
+  isHelpful: boolean,
+) => {
+  const review = await Review.findById(reviewId);
+  if (!review) {
+    throw new NotFoundError("Review not found");
+  }
+  if (!review.reviewedUserId) {
+    throw new BadRequestError("This review is not a user review");
+  }
+
+  const voterId = new mongoose.Types.ObjectId(userId);
+  const helpfulUsers = review.helpfulUsers || [];
+  const notHelpfulUsers = review.notHelpfulUsers || [];
+  const isInHelpful = helpfulUsers.some((id: mongoose.Types.ObjectId) => id.equals(voterId));
+  const isInNotHelpful = notHelpfulUsers.some((id: mongoose.Types.ObjectId) => id.equals(voterId));
+
+  if (isHelpful) {
+    review.notHelpfulUsers = notHelpfulUsers.filter(
+      (id: mongoose.Types.ObjectId) => !id.equals(voterId),
+    );
+    review.helpfulUsers = isInHelpful
+      ? helpfulUsers.filter((id: mongoose.Types.ObjectId) => !id.equals(voterId))
+      : [...helpfulUsers, voterId];
+  } else {
+    review.helpfulUsers = helpfulUsers.filter(
+      (id: mongoose.Types.ObjectId) => !id.equals(voterId),
+    );
+    review.notHelpfulUsers = isInNotHelpful
+      ? notHelpfulUsers.filter((id: mongoose.Types.ObjectId) => !id.equals(voterId))
+      : [...notHelpfulUsers, voterId];
+  }
+
+  review.helpfulCount = review.helpfulUsers.length;
+  review.notHelpfulCount = review.notHelpfulUsers.length;
+  await review.save();
+
+  return {
+    reviewId: review._id,
+    reviewType: "user",
+    reviewedUserId: review.reviewedUserId,
+    helpfulCount: review.helpfulCount,
+    notHelpfulCount: review.notHelpfulCount,
+    isHelpful: review.helpfulUsers.some((id: mongoose.Types.ObjectId) => id.equals(voterId)),
+    isNotHelpful: review.notHelpfulUsers.some((id: mongoose.Types.ObjectId) => id.equals(voterId)),
+  };
+};
 
 export const buildRatingBreakdown = (
   distribution: Record<string | number, unknown> = {},

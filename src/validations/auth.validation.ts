@@ -31,6 +31,35 @@ export const validatePublicUserReviewsQuery = (req: Request, res: Response, next
   next();
 };
 
+export const validateUserReviewHelpful = (req: Request, res: Response, next: NextFunction) => {
+  const schema = Joi.object({
+    reviewId: Joi.string().hex().length(24).required().messages({
+      'string.hex': 'reviewId must only contain hexadecimal characters',
+      'string.length': 'reviewId must be 24 characters long',
+      'any.required': 'reviewId is required',
+    }),
+    isHelpful: Joi.boolean().required().messages({
+      'boolean.base': 'isHelpful must be true or false',
+      'any.required': 'isHelpful is required',
+    }),
+  });
+  const { error, value } = schema.validate(
+    { reviewId: req.params.reviewId, isHelpful: req.query.isHelpful },
+    { abortEarly: false, convert: true },
+  );
+  if (error) {
+    res.status(400).json({
+      code: 400,
+      status: 'fail',
+      message: error.details.map((detail) => detail.message).join(', '),
+    });
+    return;
+  }
+  req.params.reviewId = value.reviewId;
+  req.query.isHelpful = value.isHelpful;
+  next();
+};
+
 export const validateRegisterUser = (req: Request, res: Response, next: NextFunction) => {
     const schema = Joi.object({
       email: Joi.string().email().required().messages({
