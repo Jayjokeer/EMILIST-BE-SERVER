@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrderSummary = exports.fetchAdminMaterialOrders = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialSummaryRange = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
+exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrderSummary = exports.fetchAdminMaterialOrders = exports.listAdminMaterial = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialSummaryRange = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
 const mongoose_1 = require("mongoose");
 const error_1 = require("../errors/error");
 const product_model_1 = __importDefault(require("../models/product.model"));
@@ -257,16 +257,38 @@ const delistAdminMaterial = async (productId, adminId, reason) => {
         throw new error_1.BadRequestError("Material is already de-listed");
     const previousState = { status: product.status, moderation: product.moderation };
     product.status = "inactive";
-    product.moderation = { isDelisted: true, reason, adminId, delistedAt: new Date() };
+    const auditReason = reason || "Material delisted by administrator";
+    product.moderation = { isDelisted: true, reason: auditReason, adminId, delistedAt: new Date() };
     await product.save();
     await admin_action_model_1.default.create({
         adminId, targetUserId: product.userId, targetType: "product", targetId: product._id,
-        action: "product.delisted", reason, previousState,
+        action: "product.delisted", reason: auditReason, previousState,
         newState: { status: product.status, moderation: product.moderation },
     });
     return (0, exports.fetchAdminMaterialDetails)(productId, {});
 };
 exports.delistAdminMaterial = delistAdminMaterial;
+const listAdminMaterial = async (productId, adminId, reason) => {
+    assertId(productId, "product id");
+    const product = await product_model_1.default.findById(productId);
+    if (!product)
+        throw new error_1.NotFoundError("Material listing not found");
+    if (product.status === "active" && !product.moderation?.isDelisted) {
+        throw new error_1.BadRequestError("Material is already listed");
+    }
+    const previousState = { status: product.status, moderation: product.moderation };
+    const auditReason = reason || "Material listed by administrator";
+    product.status = "active";
+    product.moderation = { ...(product.moderation || {}), isDelisted: false, reason: undefined, adminId };
+    await product.save();
+    await admin_action_model_1.default.create({
+        adminId, targetUserId: product.userId, targetType: "product", targetId: product._id,
+        action: "product.listed", reason: auditReason, previousState,
+        newState: { status: product.status, moderation: product.moderation },
+    });
+    return (0, exports.fetchAdminMaterialDetails)(productId, {});
+};
+exports.listAdminMaterial = listAdminMaterial;
 const orderFilter = async (query, productId) => {
     const filter = {};
     if (productId) {

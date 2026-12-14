@@ -232,6 +232,12 @@ export const delistAdminMaterialController = catchAsync(async (req: Request, res
   ));
 });
 
+export const listAdminMaterialController = catchAsync(async (req: Request, res: Response) => {
+  return successResponse(res, StatusCodes.OK, await adminMaterialService.listAdminMaterial(
+    String(req.params.productId), requestingAdminId(req), req.body.reason,
+  ));
+});
+
 export const adminMaterialOrdersController = catchAsync(async (req: Request, res: Response) => {
   return successResponse(res, StatusCodes.OK, await adminMaterialService.fetchAdminMaterialOrders(req.query));
 });

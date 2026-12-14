@@ -216,7 +216,7 @@ exports.validateAdminJobAction = validate(joi_1.default.object({
     reason: joi_1.default.string().trim().min(3).max(1000).when("action", {
         is: jobs_enum_1.AdminJobActionEnum.convertToRecurring,
         then: joi_1.default.optional(),
-        otherwise: joi_1.default.required(),
+        otherwise: joi_1.default.optional(),
     }),
     frequency: joi_1.default.string().valid(...Object.values(jobs_enum_1.JobFrequencyEnum)).when("action", {
         is: jobs_enum_1.AdminJobActionEnum.convertToRecurring, then: joi_1.default.required(), otherwise: joi_1.default.forbidden(),
@@ -238,7 +238,7 @@ exports.validateAdminJobAction = validate(joi_1.default.object({
     }),
 }));
 exports.validateAdminMaterialDelist = validate(joi_1.default.object({
-    reason: joi_1.default.string().trim().min(3).max(1000).required(),
+    reason: joi_1.default.string().trim().min(3).max(1000).optional(),
 }));
 exports.validateAdminOrderReturn = validate(joi_1.default.object({
     reason: joi_1.default.string().trim().min(3).max(1000).required(),

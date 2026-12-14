@@ -218,11 +218,32 @@ export const delistAdminMaterial = async (productId: string, adminId: string, re
   if (product.status === "inactive" && product.moderation?.isDelisted) throw new BadRequestError("Material is already de-listed");
   const previousState = { status: product.status, moderation: product.moderation };
   product.status = "inactive";
-  product.moderation = { isDelisted: true, reason, adminId, delistedAt: new Date() };
+  const auditReason = reason || "Material delisted by administrator";
+  product.moderation = { isDelisted: true, reason: auditReason, adminId, delistedAt: new Date() };
   await product.save();
   await AdminAction.create({
     adminId, targetUserId: product.userId, targetType: "product", targetId: product._id,
-    action: "product.delisted", reason, previousState,
+    action: "product.delisted", reason: auditReason, previousState,
+    newState: { status: product.status, moderation: product.moderation },
+  });
+  return fetchAdminMaterialDetails(productId, {});
+};
+
+export const listAdminMaterial = async (productId: string, adminId: string, reason?: string) => {
+  assertId(productId, "product id");
+  const product: any = await Product.findById(productId);
+  if (!product) throw new NotFoundError("Material listing not found");
+  if (product.status === "active" && !product.moderation?.isDelisted) {
+    throw new BadRequestError("Material is already listed");
+  }
+  const previousState = { status: product.status, moderation: product.moderation };
+  const auditReason = reason || "Material listed by administrator";
+  product.status = "active";
+  product.moderation = { ...(product.moderation || {}), isDelisted: false, reason: undefined, adminId };
+  await product.save();
+  await AdminAction.create({
+    adminId, targetUserId: product.userId, targetType: "product", targetId: product._id,
+    action: "product.listed", reason: auditReason, previousState,
     newState: { status: product.status, moderation: product.moderation },
   });
   return fetchAdminMaterialDetails(productId, {});

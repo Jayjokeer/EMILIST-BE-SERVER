@@ -79,6 +79,7 @@ router.route("/materials/products/:productId/reviews").get(adminAuth, adminContr
 router.route("/materials/products/:productId/orders").get(adminAuth, adminController.adminMaterialProductOrdersController);
 router.route("/materials/products/:productId/orders/summary").get(adminAuth, adminController.adminMaterialProductOrderSummaryController);
 router.route("/materials/products/:productId/delist").post(adminAuth, validateAdminMaterialDelist, adminController.delistAdminMaterialController);
+router.route("/materials/products/:productId/list").post(adminAuth, validateAdminMaterialDelist, adminController.listAdminMaterialController);
 router.route("/materials/orders").get(adminAuth, adminController.adminMaterialOrdersController);
 router.route("/materials/orders/:orderId/details").get(adminAuth, adminController.adminMaterialOrderDetailsController);
 router.route("/materials/orders/:orderId/returns").post(adminAuth, validateAdminOrderReturn, adminController.initiateAdminMaterialOrderReturnController);

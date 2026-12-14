@@ -247,7 +247,7 @@ export const validateAdminJobAction = validate(Joi.object({
   reason: Joi.string().trim().min(3).max(1000).when("action", {
     is: AdminJobActionEnum.convertToRecurring,
     then: Joi.optional(),
-    otherwise: Joi.required(),
+    otherwise: Joi.optional(),
   }),
   frequency: Joi.string().valid(...Object.values(JobFrequencyEnum)).when("action", {
     is: AdminJobActionEnum.convertToRecurring, then: Joi.required(), otherwise: Joi.forbidden(),
@@ -270,7 +270,7 @@ export const validateAdminJobAction = validate(Joi.object({
 }));
 
 export const validateAdminMaterialDelist = validate(Joi.object({
-  reason: Joi.string().trim().min(3).max(1000).required(),
+  reason: Joi.string().trim().min(3).max(1000).optional(),
 }));
 
 export const validateAdminOrderReturn = validate(Joi.object({
