@@ -817,6 +817,24 @@ export const currentAdminController = catchAsync(async (req: JwtPayload, res: Re
   return successResponse(res, StatusCodes.OK, adminResponse(req.user));
 });
 
+export const changeAdminPasswordController = catchAsync(async (req: JwtPayload, res: Response) => {
+  const adminId = String(req.user?._id || req.user?.id);
+  const admin = await adminService.getAdminById(adminId);
+  if (!admin) throw new NotFoundError("Admin not found");
+  const adminWithPassword = await adminService.getAdminForAuthentication(String(admin.email));
+  if (!adminWithPassword?.password || !(await comparePassword(req.body.currentPassword, adminWithPassword.password))) {
+    throw new UnauthorizedError("Current password is incorrect");
+  }
+
+  assertStrongAdminPassword(req.body.newPassword, req.body.confirmPassword);
+  await assertPasswordNotReused(req.body.newPassword, adminWithPassword.password, adminWithPassword.passwordHistory);
+  adminWithPassword.passwordHistory = [adminWithPassword.password, ...(adminWithPassword.passwordHistory || [])].slice(0, PASSWORD_HISTORY_LIMIT);
+  adminWithPassword.password = await hashPassword(req.body.newPassword);
+  await adminWithPassword.save();
+
+  return successResponse(res, StatusCodes.OK, "Password changed successfully");
+});
+
 const getValidInvitation = async (token: string) => {
   const admin = await adminService.getAdminByInvitationToken(token);
   if (!admin) throw new NotFoundError("Invitation is invalid or has already been used");

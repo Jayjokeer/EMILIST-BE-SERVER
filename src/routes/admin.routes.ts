@@ -12,6 +12,7 @@ import {
   validateAdminPasswordResetComplete,
   validateAdminPasswordResetMfa,
   validateAdminPasswordResetRequest,
+  validateAdminChangePassword,
   validateAdminCustomerMessage,
   validateCreateCustomer,
   validateCustomerReactivation,
@@ -52,6 +53,7 @@ router.route("/settings/platform").patch(superAdminAuth, validatePlatformSetting
 router.route("/settings/subscriptions").patch(superAdminAuth, validateSubscriptionPrices, adminController.updateSubscriptionPricesController);
 router.route("/settings/spotlight").put(superAdminAuth, validateSpotlightSettings, adminController.publishSpotlightController);
 router.route("/current-user").get(adminAuth, adminController.currentAdminController);
+router.route("/change-password").patch(adminAuth, validateAdminChangePassword, adminController.changeAdminPasswordController);
 router.route("/profile").get(adminAuth, adminController.adminProfileController);
 router.route("/profile").patch(adminAuth, singleUpload, validateAdminProfileUpdate, adminController.updateAdminProfileController);
 router.route("/jobs/summary").get(adminAuth, adminController.adminJobSummaryController);

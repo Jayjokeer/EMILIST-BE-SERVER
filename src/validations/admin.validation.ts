@@ -129,6 +129,12 @@ export const validateAdminPasswordResetComplete = validate(Joi.object({
   confirmPassword: Joi.string().required(),
 }));
 
+export const validateAdminChangePassword = validate(Joi.object({
+  currentPassword: Joi.string().required(),
+  newPassword: Joi.string().min(12).required(),
+  confirmPassword: Joi.string().required(),
+}));
+
 export const validateCreateCustomer = validate(Joi.object({
   userName: Joi.string().trim().min(3).max(40).required(),
   email: Joi.string().trim().lowercase().email().required(),
