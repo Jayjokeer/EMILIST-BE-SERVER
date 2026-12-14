@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrders = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialSummaryRange = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
+exports.initiateAdminOrderReturn = exports.fetchAdminMaterialOrderDetails = exports.fetchAdminMaterialOrderSummary = exports.fetchAdminMaterialOrders = exports.delistAdminMaterial = exports.fetchAdminMaterialReviews = exports.fetchAdminMaterialDetails = exports.fetchAdminMaterials = exports.fetchAdminMaterialSummary = exports.materialSummaryRange = exports.materialStockStatus = exports.adminMaterialPagination = void 0;
 const mongoose_1 = require("mongoose");
 const error_1 = require("../errors/error");
 const product_model_1 = __importDefault(require("../models/product.model"));
@@ -314,6 +314,72 @@ const fetchAdminMaterialOrders = async (query, productId) => {
     return { orders: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 exports.fetchAdminMaterialOrders = fetchAdminMaterialOrders;
+const fetchAdminMaterialOrderSummary = async (productId, query = {}) => {
+    assertId(productId, "product id");
+    const filter = await orderFilter(query, productId);
+    const productObjectId = new mongoose_1.Types.ObjectId(productId);
+    // Aggregation pipelines do not apply Mongoose's normal query casting.
+    filter["products.productId"] = productObjectId;
+    const [summary] = await order_model_1.default.aggregate([
+        { $match: filter },
+        { $unwind: "$products" },
+        { $match: { "products.productId": productObjectId } },
+        {
+            $group: {
+                _id: null,
+                totalOrders: { $sum: 1 },
+                totalUnits: { $sum: "$products.quantity" },
+                totalSales: { $sum: { $multiply: ["$products.price", "$products.quantity"] } },
+                totalDiscount: { $sum: { $ifNull: ["$products.discountAmount", 0] } },
+                latestOrderAt: { $max: "$createdAt" },
+                paidOrders: { $sum: { $cond: [{ $eq: ["$paymentStatus", "paid"] }, 1, 0] } },
+                unpaidOrders: { $sum: { $cond: [{ $eq: ["$paymentStatus", "unpaid"] }, 1, 0] } },
+                pendingPaymentOrders: { $sum: { $cond: [{ $eq: ["$paymentStatus", "pending"] }, 1, 0] } },
+                failedPaymentOrders: { $sum: { $cond: [{ $eq: ["$paymentStatus", "failed"] }, 1, 0] } },
+                orderConfirmed: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "orderConfirmed"] }, 1, 0] } },
+                outForDelivery: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "outForDelivery"] }, 1, 0] } },
+                delivered: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "delivered"] }, 1, 0] } },
+                received: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "received"] }, 1, 0] } },
+                canceled: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "canceled"] }, 1, 0] } },
+                returned: { $sum: { $cond: [{ $eq: ["$deliveryStatus", "returned"] }, 1, 0] } },
+            },
+        },
+    ]);
+    const data = summary || {
+        totalOrders: 0, totalUnits: 0, totalSales: 0, totalDiscount: 0, latestOrderAt: null,
+        paidOrders: 0, unpaidOrders: 0, pendingPaymentOrders: 0, failedPaymentOrders: 0,
+        orderConfirmed: 0, outForDelivery: 0, delivered: 0, received: 0, canceled: 0, returned: 0,
+    };
+    return {
+        productId,
+        totalOrders: data.totalOrders,
+        totalUnits: data.totalUnits,
+        totalSales: data.totalSales,
+        totalDiscount: data.totalDiscount,
+        averageOrderValue: data.totalOrders ? Number((data.totalSales / data.totalOrders).toFixed(2)) : 0,
+        latestOrderAt: data.latestOrderAt,
+        paymentSummary: {
+            paid: data.paidOrders,
+            unpaid: data.unpaidOrders,
+            pending: data.pendingPaymentOrders,
+            failed: data.failedPaymentOrders,
+        },
+        deliverySummary: {
+            orderConfirmed: data.orderConfirmed,
+            outForDelivery: data.outForDelivery,
+            delivered: data.delivered,
+            received: data.received,
+            canceled: data.canceled,
+            returned: data.returned,
+        },
+        filters: {
+            search: query.search || null,
+            deliveryStatus: query.deliveryStatus || null,
+            paymentStatus: query.paymentStatus || null,
+        },
+    };
+};
+exports.fetchAdminMaterialOrderSummary = fetchAdminMaterialOrderSummary;
 const fetchAdminMaterialOrderDetails = async (orderId, query) => {
     assertId(orderId, "order id");
     const order = await order_model_1.default.findById(orderId)

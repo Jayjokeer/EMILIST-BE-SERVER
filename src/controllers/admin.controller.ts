@@ -222,6 +222,10 @@ export const adminMaterialProductOrdersController = catchAsync(async (req: Reque
   return successResponse(res, StatusCodes.OK, await adminMaterialService.fetchAdminMaterialOrders(req.query, String(req.params.productId)));
 });
 
+export const adminMaterialProductOrderSummaryController = catchAsync(async (req: Request, res: Response) => {
+  return successResponse(res, StatusCodes.OK, await adminMaterialService.fetchAdminMaterialOrderSummary(String(req.params.productId), req.query));
+});
+
 export const delistAdminMaterialController = catchAsync(async (req: Request, res: Response) => {
   return successResponse(res, StatusCodes.OK, await adminMaterialService.delistAdminMaterial(
     String(req.params.productId), requestingAdminId(req), req.body.reason,
