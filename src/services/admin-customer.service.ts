@@ -165,11 +165,38 @@ export const fetchCustomerOverview = async (id: string) => {
 };
 
 export const fetchCustomerDetails = async (id: string) => {
+  const userId = objectId(id);
   const user = await requireCustomer(id);
-  const business = await Business.findOne({ userId: objectId(id) }).select("phoneNumber").lean();
+  const [business, wallets, transactionTotals] = await Promise.all([
+    Business.findOne({ userId }).select("phoneNumber").lean(),
+    Wallet.find({ userId }).sort({ isDefault: -1, createdAt: 1 }).lean(),
+    Transaction.aggregate([
+      { $match: { userId, status: TransactionEnum.completed, type: { $in: [TransactionType.CREDIT, TransactionType.DEBIT] } } },
+      { $group: {
+        _id: { currency: { $ifNull: ["$currency", WalletEnum.NGN] }, type: "$type" },
+        total: { $sum: "$amount" },
+      } },
+    ]),
+  ]);
+  const totalsByCurrency = new Map<string, { totalCredit: number; totalDebit: number }>();
+  for (const total of transactionTotals) {
+    const currency = total._id.currency;
+    const totals = totalsByCurrency.get(currency) || { totalCredit: 0, totalDebit: 0 };
+    if (total._id.type === TransactionType.CREDIT) totals.totalCredit = total.total;
+    if (total._id.type === TransactionType.DEBIT) totals.totalDebit = total.total;
+    totalsByCurrency.set(currency, totals);
+  }
+  const walletSummary = wallets.map((wallet: any) => ({
+    id: wallet._id,
+    currency: wallet.currency,
+    balance: wallet.balance,
+    isDefault: wallet.isDefault,
+    ...(totalsByCurrency.get(wallet.currency) || { totalCredit: 0, totalDebit: 0 }),
+  }));
   return {
     ...serializeCustomer(user),
     businessMobile: user.businessMobile || business?.phoneNumber || null,
+    wallets: walletSummary,
   };
 };
 

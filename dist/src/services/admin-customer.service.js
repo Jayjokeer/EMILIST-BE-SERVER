@@ -171,11 +171,40 @@ const fetchCustomerOverview = async (id) => {
 };
 exports.fetchCustomerOverview = fetchCustomerOverview;
 const fetchCustomerDetails = async (id) => {
+    const userId = objectId(id);
     const user = await (0, exports.requireCustomer)(id);
-    const business = await business_model_1.default.findOne({ userId: objectId(id) }).select("phoneNumber").lean();
+    const [business, wallets, transactionTotals] = await Promise.all([
+        business_model_1.default.findOne({ userId }).select("phoneNumber").lean(),
+        wallet_model_1.default.find({ userId }).sort({ isDefault: -1, createdAt: 1 }).lean(),
+        transaction_model_1.default.aggregate([
+            { $match: { userId, status: transaction_enum_1.TransactionEnum.completed, type: { $in: [transaction_enum_1.TransactionType.CREDIT, transaction_enum_1.TransactionType.DEBIT] } } },
+            { $group: {
+                    _id: { currency: { $ifNull: ["$currency", transaction_enum_1.WalletEnum.NGN] }, type: "$type" },
+                    total: { $sum: "$amount" },
+                } },
+        ]),
+    ]);
+    const totalsByCurrency = new Map();
+    for (const total of transactionTotals) {
+        const currency = total._id.currency;
+        const totals = totalsByCurrency.get(currency) || { totalCredit: 0, totalDebit: 0 };
+        if (total._id.type === transaction_enum_1.TransactionType.CREDIT)
+            totals.totalCredit = total.total;
+        if (total._id.type === transaction_enum_1.TransactionType.DEBIT)
+            totals.totalDebit = total.total;
+        totalsByCurrency.set(currency, totals);
+    }
+    const walletSummary = wallets.map((wallet) => ({
+        id: wallet._id,
+        currency: wallet.currency,
+        balance: wallet.balance,
+        isDefault: wallet.isDefault,
+        ...(totalsByCurrency.get(wallet.currency) || { totalCredit: 0, totalDebit: 0 }),
+    }));
     return {
         ...serializeCustomer(user),
         businessMobile: user.businessMobile || business?.phoneNumber || null,
+        wallets: walletSummary,
     };
 };
 exports.fetchCustomerDetails = fetchCustomerDetails;
