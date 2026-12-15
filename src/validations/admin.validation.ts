@@ -56,11 +56,18 @@ export const validateAdminReportExport = validate(Joi.object({
 }));
 
 export const validatePlatformSettings = validate(Joi.object({
+  vat: Joi.number().min(0).max(100),
   platformCommissionPercent: Joi.number().min(0).max(100),
   withdrawalCurrency: Joi.string().valid(...Object.values(WalletEnum)),
   minimumWithdrawalAmount: Joi.number().min(0),
   maximumWithdrawalAmount: Joi.number().min(0),
   minimumDepositAmount: Joi.number().min(0),
+  costPerClick: Joi.number().min(0),
+  costPerDay: Joi.number().min(0),
+  certificateVerificationPrice: Joi.number().min(0),
+  userVerificationPrice: Joi.number().min(0),
+  businessVerificationPrice: Joi.number().min(0),
+  email: Joi.string().email().allow("", null),
 }).min(1));
 
 export const validateSubscriptionPrices = validate(Joi.object({

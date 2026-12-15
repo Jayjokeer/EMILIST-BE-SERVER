@@ -5,6 +5,9 @@ import Admin from "../models/admin.model";
 import Users from "../models/users.model";
 import Business from "../models/business.model";
 import Product from "../models/product.model";
+import Order from "../models/order.model";
+import Jobs from "../models/jobs.model";
+import Project from "../models/project.model";
 import AdminAction from "../models/admin-action.model";
 import { BadRequestError, NotFoundError } from "../errors/error";
 
@@ -20,9 +23,32 @@ export const fetchAdminSettings = async (search = "") => {
     Users.find(userFilter).select("firstName lastName userName email displayImage uniqueId").limit(40).lean(),
   ]);
   const ids = candidateUsers.map((user: any) => user._id);
-  const [businesses, merchants] = await Promise.all([
+  const now = new Date();
+  const weekStart = new Date(now);
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+  const [businesses, merchants, topArtisanRows, topMerchantRows] = await Promise.all([
     Business.find({ userId: { $in: ids } }).select("userId businessName reviews").populate("reviews", "rating").lean(),
     Product.aggregate([{ $match: { userId: { $in: ids }, isDeleted: { $ne: true } } }, { $group: { _id: "$userId", listings: { $sum: 1 }, unitsSold: { $sum: "$totalUnitsSold" } } }]),
+    Jobs.aggregate([
+      { $match: { status: "completed", updatedAt: { $gte: weekStart, $lt: weekEnd }, acceptedApplicationId: { $exists: true, $ne: null } } },
+      { $lookup: { from: Project.collection.name, localField: "acceptedApplicationId", foreignField: "_id", as: "application" } },
+      { $unwind: "$application" },
+      { $group: { _id: "$application.user", completedJobs: { $sum: 1 } } },
+      { $sort: { completedJobs: -1, _id: 1 } }, { $limit: 5 },
+      { $lookup: { from: Users.collection.name, localField: "_id", foreignField: "_id", as: "user" } }, { $unwind: "$user" },
+      { $project: { _id: 0, userId: "$_id", completedJobs: 1, fullName: "$user.fullName", firstName: "$user.firstName", lastName: "$user.lastName", userName: "$user.userName", displayImage: "$user.displayImage" } },
+    ]),
+    Order.aggregate([
+      { $match: { status: "completed", paymentStatus: "paid", updatedAt: { $gte: weekStart, $lt: weekEnd } } },
+      { $unwind: "$products" },
+      { $group: { _id: "$products.merchantId", completedPaidOrders: { $sum: 1 }, unitsSold: { $sum: "$products.quantity" }, salesAmount: { $sum: { $multiply: ["$products.quantity", "$products.price"] } } } },
+      { $sort: { completedPaidOrders: -1, unitsSold: -1, _id: 1 } }, { $limit: 5 },
+      { $lookup: { from: Users.collection.name, localField: "_id", foreignField: "_id", as: "user" } }, { $unwind: "$user" },
+      { $project: { _id: 0, userId: "$_id", completedPaidOrders: 1, unitsSold: 1, salesAmount: 1, fullName: "$user.fullName", firstName: "$user.firstName", lastName: "$user.lastName", userName: "$user.userName", displayImage: "$user.displayImage" } },
+    ]),
   ]);
   const businessByUser = new Map(businesses.map((business: any) => [String(business.userId), business]));
   const merchantByUser = new Map(merchants.map((merchant: any) => [String(merchant._id), merchant]));
@@ -35,7 +61,13 @@ export const fetchAdminSettings = async (search = "") => {
       merchant: merchantByUser.get(String(user._id)) || null,
     };
   }).filter((user: any) => user.expert || user.merchant);
-  return { platform: config, subscriptions: plans, spotlight: { expertUserId: (config as any)?.spotlightExpertUserId || null, merchantUserId: (config as any)?.spotlightMerchantUserId || null, publishedAt: (config as any)?.spotlightPublishedAt || null, candidates }, roles: admins };
+  return {
+    platform: config,
+    subscriptions: plans,
+    spotlight: { expertUserId: (config as any)?.spotlightExpertUserId || null, merchantUserId: (config as any)?.spotlightMerchantUserId || null, publishedAt: (config as any)?.spotlightPublishedAt || null, candidates },
+    weeklyTop: { period: { startDate: weekStart, endDate: weekEnd }, artisans: topArtisanRows, merchants: topMerchantRows },
+    roles: admins,
+  };
 };
 
 export const updatePlatformSettings = async (payload: Record<string, unknown>, adminId: string) => {

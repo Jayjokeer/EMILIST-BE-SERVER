@@ -56,11 +56,18 @@ exports.validateAdminReportExport = validate(joi_1.default.object({
     format: joi_1.default.string().valid("pdf", "csv", "md").required(),
 }));
 exports.validatePlatformSettings = validate(joi_1.default.object({
+    vat: joi_1.default.number().min(0).max(100),
     platformCommissionPercent: joi_1.default.number().min(0).max(100),
     withdrawalCurrency: joi_1.default.string().valid(...Object.values(transaction_enum_1.WalletEnum)),
     minimumWithdrawalAmount: joi_1.default.number().min(0),
     maximumWithdrawalAmount: joi_1.default.number().min(0),
     minimumDepositAmount: joi_1.default.number().min(0),
+    costPerClick: joi_1.default.number().min(0),
+    costPerDay: joi_1.default.number().min(0),
+    certificateVerificationPrice: joi_1.default.number().min(0),
+    userVerificationPrice: joi_1.default.number().min(0),
+    businessVerificationPrice: joi_1.default.number().min(0),
+    email: joi_1.default.string().email().allow("", null),
 }).min(1));
 exports.validateSubscriptionPrices = validate(joi_1.default.object({
     plans: joi_1.default.array().items(joi_1.default.object({
