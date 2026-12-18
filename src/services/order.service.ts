@@ -153,6 +153,7 @@ export const orderDetailsForParticipant = (order: any, userId: string) => {
   const viewerRole = participantRole(value, userId);
   return {
     ...value,
+    currency: value.currency || value.products?.[0]?.currency || "NGN",
     deliveryStatusUpdatedAt: currentDeliveryStatusUpdatedAt(value),
     viewerRole,
     allowedDeliveryStatusUpdates: availableOrderActions(value, userId),
@@ -204,7 +205,7 @@ export const fetchOrdersForUser = async (
   return {
     orders: orders.map((order: any) => {
       const value = typeof order.toObject === "function" ? order.toObject() : { ...order };
-      return { ...value, deliveryStatusUpdatedAt: currentDeliveryStatusUpdatedAt(value) };
+      return { ...value, currency: value.currency || value.products?.[0]?.currency || "NGN", deliveryStatusUpdatedAt: currentDeliveryStatusUpdatedAt(value) };
     }),
     pagination: {
       total,
@@ -318,6 +319,7 @@ export const fetchSalesForSeller = async (
       orderId: row._id,
       orderNumber: String(row._id),
       orderDate: row.createdAt,
+      currency: row.currency || row.products?.currency || "NGN",
       quantity: Number(row.products?.quantity || 0),
       quantityMetric: row.products?.quantityMetric || "unit",
       paymentStatus: row.paymentStatus,
@@ -337,7 +339,7 @@ export const fetchSalesForSeller = async (
         unitPrice: Number(row.products?.price || 0),
       },
       pricing: {
-        currency: row.products?.currency || "NGN",
+        currency: row.currency || row.products?.currency || "NGN",
         subtotalAmount: lineSubtotal,
         discountAmount,
         taxAmount,

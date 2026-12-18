@@ -107,6 +107,7 @@ export const trackOrderController = catchAsync(async (req: JwtPayload, res: Resp
   const details = orderService.orderDetailsForParticipant(order, userId);
 
   return successResponse(res, StatusCodes.OK, {
+    currency: (order as any).currency || (order as any).products?.[0]?.currency || "NGN",
     deliveryStatus: order.deliveryStatus,
     deliveryDate: order.deliveryDate,
     deliveredAt: order.deliveredAt,

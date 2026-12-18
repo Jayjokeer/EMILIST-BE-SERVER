@@ -285,7 +285,10 @@ export const fetchCustomerOrders = async (id: string, filters: any) => {
     Order.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Order.countDocuments(query),
   ]);
-  return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
+  return {
+    orders: orders.map((order: any) => ({ ...order, currency: order.currency || order.products?.[0]?.currency || "NGN" })),
+    total, page, limit, totalPages: Math.ceil(total / limit),
+  };
 };
 
 export const fetchCustomerSales = async (id: string, filters: any) => {

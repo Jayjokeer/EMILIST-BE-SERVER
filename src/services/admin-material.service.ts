@@ -287,6 +287,7 @@ export const fetchAdminMaterialOrders = async (query: any, productId?: string) =
     .filter((item: any) => !productId || String(item.productId) === productId)
     .map((item: any) => ({
       orderId: order._id, orderDate: order.createdAt, buyer: order.userId,
+      currency: order.currency || item.currency || "NGN",
       productId: item.productId, productName: item.productName, thumbnail: item.thumbnail,
       merchant: item.merchantId || { name: item.merchantName }, quantity: item.quantity,
       quantityMetric: item.quantityMetric, salePrice: item.price * item.quantity,
@@ -386,6 +387,7 @@ export const fetchAdminMaterialOrderDetails = async (orderId: string, query: any
   const ratings = productId ? await reviewData(productId, selected.merchantId?._id || selected.merchantId, query) : null;
   return {
     ...order,
+    currency: order.currency || selected.currency || "NGN",
     selectedProduct: selected,
     ratings,
     canInitiateReturn: [OrderDeliveryStatus.delivered, OrderDeliveryStatus.received].includes(order.deliveryStatus),

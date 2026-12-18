@@ -328,6 +328,7 @@ const fetchAdminMaterialOrders = async (query, productId) => {
         .filter((item) => !productId || String(item.productId) === productId)
         .map((item) => ({
         orderId: order._id, orderDate: order.createdAt, buyer: order.userId,
+        currency: order.currency || item.currency || "NGN",
         productId: item.productId, productName: item.productName, thumbnail: item.thumbnail,
         merchant: item.merchantId || { name: item.merchantName }, quantity: item.quantity,
         quantityMetric: item.quantityMetric, salePrice: item.price * item.quantity,
@@ -428,6 +429,7 @@ const fetchAdminMaterialOrderDetails = async (orderId, query) => {
     const ratings = productId ? await reviewData(productId, selected.merchantId?._id || selected.merchantId, query) : null;
     return {
         ...order,
+        currency: order.currency || selected.currency || "NGN",
         selectedProduct: selected,
         ratings,
         canInitiateReturn: [order_enum_1.OrderDeliveryStatus.delivered, order_enum_1.OrderDeliveryStatus.received].includes(order.deliveryStatus),

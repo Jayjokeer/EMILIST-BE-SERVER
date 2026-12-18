@@ -121,6 +121,7 @@ exports.trackOrderController = (0, error_handler_1.catchAsync)(async (req, res) 
         throw new error_1.NotFoundError("Order not found");
     const details = orderService.orderDetailsForParticipant(order, userId);
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, {
+        currency: order.currency || order.products?.[0]?.currency || "NGN",
         deliveryStatus: order.deliveryStatus,
         deliveryDate: order.deliveryDate,
         deliveredAt: order.deliveredAt,

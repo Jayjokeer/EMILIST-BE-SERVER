@@ -181,6 +181,7 @@ const orderDetailsForParticipant = (order, userId) => {
     const viewerRole = participantRole(value, userId);
     return {
         ...value,
+        currency: value.currency || value.products?.[0]?.currency || "NGN",
         deliveryStatusUpdatedAt: (0, exports.currentDeliveryStatusUpdatedAt)(value),
         viewerRole,
         allowedDeliveryStatusUpdates: (0, exports.availableOrderActions)(value, userId),
@@ -214,7 +215,7 @@ const fetchOrdersForUser = async (userId, { page = 1, limit = 10, sortBy = "late
     return {
         orders: orders.map((order) => {
             const value = typeof order.toObject === "function" ? order.toObject() : { ...order };
-            return { ...value, deliveryStatusUpdatedAt: (0, exports.currentDeliveryStatusUpdatedAt)(value) };
+            return { ...value, currency: value.currency || value.products?.[0]?.currency || "NGN", deliveryStatusUpdatedAt: (0, exports.currentDeliveryStatusUpdatedAt)(value) };
         }),
         pagination: {
             total,
@@ -310,6 +311,7 @@ const fetchSalesForSeller = async (sellerId, { page = 1, limit = 10, sortBy = "l
             orderId: row._id,
             orderNumber: String(row._id),
             orderDate: row.createdAt,
+            currency: row.currency || row.products?.currency || "NGN",
             quantity: Number(row.products?.quantity || 0),
             quantityMetric: row.products?.quantityMetric || "unit",
             paymentStatus: row.paymentStatus,
@@ -329,7 +331,7 @@ const fetchSalesForSeller = async (sellerId, { page = 1, limit = 10, sortBy = "l
                 unitPrice: Number(row.products?.price || 0),
             },
             pricing: {
-                currency: row.products?.currency || "NGN",
+                currency: row.currency || row.products?.currency || "NGN",
                 subtotalAmount: lineSubtotal,
                 discountAmount,
                 taxAmount,

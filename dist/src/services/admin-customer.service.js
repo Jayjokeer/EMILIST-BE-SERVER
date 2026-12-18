@@ -296,7 +296,10 @@ const fetchCustomerOrders = async (id, filters) => {
         order_model_1.default.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
         order_model_1.default.countDocuments(query),
     ]);
-    return { orders, total, page, limit, totalPages: Math.ceil(total / limit) };
+    return {
+        orders: orders.map((order) => ({ ...order, currency: order.currency || order.products?.[0]?.currency || "NGN" })),
+        total, page, limit, totalPages: Math.ceil(total / limit),
+    };
 };
 exports.fetchCustomerOrders = fetchCustomerOrders;
 const fetchCustomerSales = async (id, filters) => {
