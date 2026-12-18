@@ -333,7 +333,8 @@ const fetchAdminMaterialOrders = async (query, productId) => {
         quantityMetric: item.quantityMetric, salePrice: item.price * item.quantity,
         unitPrice: item.price, paymentStatus: order.paymentStatus, deliveryStatus: order.deliveryStatus,
     })));
-    return { orders: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+    const summary = productId ? await (0, exports.fetchAdminMaterialOrderSummary)(productId, query) : undefined;
+    return { orders: rows, ...(summary ? { summary } : {}), pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
 };
 exports.fetchAdminMaterialOrders = fetchAdminMaterialOrders;
 const fetchAdminMaterialOrderSummary = async (productId, query = {}) => {
@@ -393,6 +394,13 @@ const fetchAdminMaterialOrderSummary = async (productId, query = {}) => {
             received: data.received,
             canceled: data.canceled,
             returned: data.returned,
+        },
+        orderSummary: {
+            new: data.orderConfirmed,
+            ongoing: data.outForDelivery + data.delivered,
+            returned: data.returned,
+            canceled: data.canceled,
+            completed: data.received,
         },
         filters: {
             search: query.search || null,
