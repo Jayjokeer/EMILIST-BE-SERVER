@@ -1021,14 +1021,13 @@ exports.resetPasswordController = (0, error_handler_1.catchAsync)(async (req, re
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, "Password reset successfully");
 });
 exports.fetchAdminsController = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const { page = 1, limit = 10, search } = req.query;
-    const { admins, totalAdmins } = await adminService.fetchAllAdmins(Number(page), Number(limit), String(search));
-    const data = {
-        admins,
-        totalAdmins,
-        page,
-        totalPages: Math.ceil(totalAdmins / Number(limit)),
-    };
+    const pageValue = Number(req.query.page ?? 1);
+    const limitValue = Number(req.query.limit ?? 10);
+    const page = Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1;
+    const limit = Number.isInteger(limitValue) && limitValue > 0 ? Math.min(limitValue, 100) : 10;
+    const search = typeof req.query.search === "string" ? req.query.search : "";
+    const { admins, totalAdmins } = await adminService.fetchAllAdmins(page, limit, search);
+    const data = { admins, totalAdmins, page, totalPages: Math.ceil(totalAdmins / limit) };
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.adminReportsController = (0, error_handler_1.catchAsync)(async (req, res) => {

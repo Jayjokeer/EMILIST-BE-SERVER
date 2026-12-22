@@ -44,7 +44,7 @@ export const getAdminById = async(id: string)=>{
 
 export const fetchAllAdmins = async(page: number, limit: number, search: string)=>{
   const skip = (page - 1) * limit;
-  let query: any = {};
+  const query: any = {};
   if (search && search.trim() !== '') {
     const searchRegex = new RegExp(search, 'i');
     query.$or = [
@@ -56,8 +56,10 @@ export const fetchAllAdmins = async(page: number, limit: number, search: string)
   const totalAdmins = await Admin.countDocuments(query);
 
   const admins = await Admin.find(query)
-    .select("-registrationOtp -otpExpiresAt -passwordResetOtp -passwordResetExpiresAt -passwordResetAuthorizationExpiresAt")
+    .select("fullName email mobile department jobTitle permissions isEmailVerified status profileImage role onboardingStatus invitationAcceptedAt mfaEnabled mfaVerifiedAt lastLoginAt createdAt updatedAt")
+    .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit)
-    return {admins, totalAdmins}
+    .lean();
+  return { admins, totalAdmins };
   };
