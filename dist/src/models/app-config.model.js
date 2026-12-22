@@ -44,6 +44,11 @@ const AppConfigSchema = new mongoose_1.Schema({
     vat: { type: Number, default: vatAmount },
     platformCommissionPercent: { type: Number, min: 0, max: 100, default: 5 },
     withdrawalCurrency: { type: String, default: "NGN" },
+    // Current NGN value of one USD. Transaction records snapshot this at creation.
+    usdToNgnRate: { type: Number, min: 0, default: 1500 },
+    gbpToNgnRate: { type: Number, min: 0, default: 1500 },
+    eurToNgnRate: { type: Number, min: 0, default: 1500 },
+    cadToNgnRate: { type: Number, min: 0, default: 1500 },
     minimumWithdrawalAmount: { type: Number, min: 0, default: 2000 },
     maximumWithdrawalAmount: { type: Number, min: 0, default: 5000000 },
     minimumDepositAmount: { type: Number, min: 0, default: 1000 },

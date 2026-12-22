@@ -3,6 +3,7 @@ import { BadRequestError, NotFoundError } from "../errors/error";
 import Transaction from "../models/transaction.model";
 import Wallet from "../models/wallet.model";
 import Users from "../models/users.model";
+import AppConfig from "../models/app-config.model";
 import AdminAction from "../models/admin-action.model";
 import { PaymentMethodEnum, ServiceEnum, TransactionEnum, TransactionType, WalletEnum } from "../enums/transaction.enum";
 import { overviewRange, percentageChange } from "./admin-overview.service";
@@ -41,22 +42,69 @@ const comparison = async (match: any, range: ReturnType<typeof overviewRange>, d
   };
 };
 
-export const fetchAdminPaymentSummary = async (rangeValue?: string, currencyValue?: string) => {
+export const fetchAdminPaymentSummary = async (rangeValue?: string, _currencyValue?: string) => {
   const range = overviewRange(rangeValue);
-  const currency = Object.values(WalletEnum).includes(currencyValue as WalletEnum)
-    ? currencyValue as WalletEnum : WalletEnum.NGN;
+  const currency = WalletEnum.NGN;
+  const appConfig: any = await AppConfig.findOne().select("usdToNgnRate gbpToNgnRate eurToNgnRate cadToNgnRate").lean();
+  const currentDollarRate = Number(appConfig?.usdToNgnRate) || 1500;
+  const currentRates: Record<string, number> = {
+    NGN: 1,
+    USD: currentDollarRate,
+    GBP: Number(appConfig?.gbpToNgnRate) || currentDollarRate,
+    EUR: Number(appConfig?.eurToNgnRate) || currentDollarRate,
+    CAD: Number(appConfig?.cadToNgnRate) || currentDollarRate,
+  };
+  const dualAmountAggregate = async (match: any, dateField?: string) => {
+    const datedMatch = dateField ? {
+      ...match,
+      [dateField]: { $gte: range.currentStart, $lte: range.currentEnd },
+    } : match;
+    const rows = await Transaction.aggregate([
+      { $match: datedMatch },
+      { $group: {
+        _id: null,
+        amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
+        amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+        count: { $sum: 1 },
+      } },
+    ]);
+    return { amountInNaira: rows[0]?.amountInNaira || 0, amountInDollar: rows[0]?.amountInDollar || 0, count: rows[0]?.count || 0 };
+  };
+  const dualComparison = async (match: any) => {
+    const [current, previous] = await Promise.all([
+      dualAmountAggregate(match, "createdAt"),
+      (async () => {
+        const rows = await Transaction.aggregate([
+          { $match: { ...match, createdAt: { $gte: range.previousStart, $lt: range.previousEnd } } },
+          { $group: {
+            _id: null,
+            amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
+            amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+          } },
+        ]);
+        return rows[0] || { amountInNaira: 0, amountInDollar: 0 };
+      })(),
+    ]);
+    return {
+      currentAmountInNaira: current.amountInNaira,
+      previousAmountInNaira: previous.amountInNaira || 0,
+      currentAmountInDollar: current.amountInDollar,
+      previousAmountInDollar: previous.amountInDollar || 0,
+      percentageChangeInNaira: percentageChange(current.amountInNaira, previous.amountInNaira || 0),
+      percentageChangeInDollar: percentageChange(current.amountInDollar, previous.amountInDollar || 0),
+    };
+  };
   const escrowMatch: any = {
-    currency,
     isSettled: false,
     status: { $in: [TransactionEnum.completed, TransactionEnum.processing] },
     $or: [{ jobId: { $exists: true, $ne: null } }, { orderId: { $exists: true, $ne: null } }],
   };
-  const withdrawalMatch = { currency, serviceType: ServiceEnum.withdrawal, status: TransactionEnum.pending };
-  const failedMatch = { currency, status: { $in: [TransactionEnum.failed, TransactionEnum.declined] } };
-  const volumeMatch = { currency, status: TransactionEnum.completed };
+  const withdrawalMatch = { serviceType: ServiceEnum.withdrawal, status: TransactionEnum.pending };
+  const failedMatch = { status: { $in: [TransactionEnum.failed, TransactionEnum.declined] } };
+  const volumeMatch = { status: TransactionEnum.completed };
 
-  const [escrow, escrowRecords, walletRows, walletNetRows, pendingWithdrawals, failedTransactions, grossVolume, escrowChange, withdrawalChange, failedChange, volumeChange] = await Promise.all([
-    amountAggregate(Transaction, escrowMatch),
+  const [escrow, escrowRecords, walletRows, pendingWithdrawals, failedTransactions, grossVolume, escrowChange, withdrawalChange, failedChange, volumeChange] = await Promise.all([
+    dualAmountAggregate(escrowMatch),
     Transaction.aggregate([
       { $match: escrowMatch },
       { $project: { recordId: { $ifNull: ["$jobId", "$orderId"] } } },
@@ -64,40 +112,36 @@ export const fetchAdminPaymentSummary = async (rangeValue?: string, currencyValu
       { $group: { _id: "$recordId" } },
       { $count: "count" },
     ]),
-    Wallet.aggregate([{ $match: { currency } }, { $group: { _id: null, amount: { $sum: "$balance" }, count: { $sum: 1 } } }]),
-    Transaction.aggregate([
-      { $match: { currency, status: TransactionEnum.completed, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } } },
+    Wallet.aggregate([
       { $group: {
         _id: null,
-        credits: { $sum: { $cond: [{ $eq: ["$type", TransactionType.CREDIT] }, "$amount", 0] } },
-        debits: { $sum: { $cond: [{ $eq: ["$type", TransactionType.DEBIT] }, "$amount", 0] } },
+        amountInNaira: { $sum: { $multiply: ["$balance", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] } },
+        amountInDollar: { $sum: { $divide: [{ $multiply: ["$balance", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] } },
+        count: { $sum: 1 },
       } },
     ]),
-    amountAggregate(Transaction, withdrawalMatch),
-    amountAggregate(Transaction, { ...failedMatch, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
-    amountAggregate(Transaction, { ...volumeMatch, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
-    comparison(escrowMatch, range),
-    comparison(withdrawalMatch, range),
-    comparison(failedMatch, range),
-    comparison(volumeMatch, range),
+    dualAmountAggregate(withdrawalMatch),
+    dualAmountAggregate(failedMatch, "createdAt"),
+    dualAmountAggregate(volumeMatch, "createdAt"),
+    dualComparison(escrowMatch),
+    dualComparison(withdrawalMatch),
+    dualComparison(failedMatch),
+    dualComparison(volumeMatch),
   ]);
-  const userBalanceAmount = walletRows[0]?.amount || 0;
-  const walletNetChange = (walletNetRows[0]?.credits || 0) - (walletNetRows[0]?.debits || 0);
-  const estimatedPreviousBalance = userBalanceAmount - walletNetChange;
   const userBalance = {
-    amount: userBalanceAmount,
+    amountInNaira: walletRows[0]?.amountInNaira || 0,
+    amountInDollar: walletRows[0]?.amountInDollar || 0,
     wallets: walletRows[0]?.count || 0,
-    estimatedPreviousBalance,
-    change: percentageChange(userBalanceAmount, estimatedPreviousBalance),
   };
   return {
     range: range.range,
     currency,
-    totalEscrowBalance: { ...escrow, activeRecords: escrowRecords[0]?.count || 0, change: escrowChange.percentageChange },
+    totalEscrowBalance: { ...escrow, activeRecords: escrowRecords[0]?.count || 0, changeInNaira: escrowChange.percentageChangeInNaira, changeInDollar: escrowChange.percentageChangeInDollar },
     totalUserBalance: userBalance,
-    pendingWithdrawals: { ...pendingWithdrawals, requests: pendingWithdrawals.count, change: withdrawalChange.percentageChange },
-    failedTransactions: { ...failedTransactions, value: failedTransactions.amount, change: failedChange.percentageChange },
-    grossTransactionVolume: { ...grossVolume, change: volumeChange.percentageChange },
+    pendingWithdrawals: { ...pendingWithdrawals, requests: pendingWithdrawals.count, changeInNaira: withdrawalChange.percentageChangeInNaira, changeInDollar: withdrawalChange.percentageChangeInDollar },
+    failedTransactions: { ...failedTransactions, valueInNaira: failedTransactions.amountInNaira, valueInDollar: failedTransactions.amountInDollar, changeInNaira: failedChange.percentageChangeInNaira, changeInDollar: failedChange.percentageChangeInDollar },
+    grossTransactionVolume: { ...grossVolume, changeInNaira: volumeChange.percentageChangeInNaira, changeInDollar: volumeChange.percentageChangeInDollar },
+    currentExchangeRates: { nairaPerNaira: 1, nairaPerDollar: currentDollarRate },
   };
 };
 
@@ -158,7 +202,13 @@ export const serializeAdminPayment = (transaction: any) => {
     counterparty,
     direction,
     type: transaction.type,
-    amount: transaction.amount,
+    amount: transaction.amountInCurrency ?? transaction.amount,
+    amountInCurrency: transaction.amountInCurrency ?? transaction.amount,
+    amountInNaira: transaction.amountInNaira ?? (transaction.currency === WalletEnum.NGN ? transaction.amount : undefined),
+    amountInDollar: transaction.amountInDollar ?? (transaction.currency === WalletEnum.USD ? transaction.amount : undefined),
+    nairaRateAtTransaction: transaction.nairaRateAtTransaction ?? (transaction.currency === WalletEnum.NGN ? 1 : undefined),
+    dollarRateAtTransaction: transaction.dollarRateAtTransaction,
+    exchangeRateCapturedAt: transaction.exchangeRateCapturedAt,
     currency: transaction.currency || WalletEnum.NGN,
     paymentMethod: transaction.paymentMethod,
     status: transaction.status,

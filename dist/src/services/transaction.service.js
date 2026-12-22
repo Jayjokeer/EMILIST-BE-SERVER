@@ -10,7 +10,31 @@ const transaction_model_1 = __importDefault(require("../models/transaction.model
 const app_config_model_1 = __importDefault(require("../models/app-config.model"));
 const wallet_model_1 = __importDefault(require("../models/wallet.model"));
 const createTransaction = async (data) => {
-    return await transaction_model_1.default.create(data);
+    const amount = Number(data.amount);
+    const currency = String(data.currency || transaction_enum_1.WalletEnum.NGN).toUpperCase();
+    const appConfig = await app_config_model_1.default.findOne().select("usdToNgnRate gbpToNgnRate eurToNgnRate cadToNgnRate").lean();
+    const dollarRate = Number(appConfig?.usdToNgnRate) || 1500;
+    const conversionRates = {
+        [transaction_enum_1.WalletEnum.NGN]: 1,
+        [transaction_enum_1.WalletEnum.USD]: dollarRate,
+        GBP: Number(appConfig?.gbpToNgnRate) || dollarRate,
+        EUR: Number(appConfig?.eurToNgnRate) || dollarRate,
+        CAD: Number(appConfig?.cadToNgnRate) || dollarRate,
+    };
+    const nairaRate = 1;
+    const amountInNaira = amount * (conversionRates[currency] || dollarRate);
+    const amountInDollar = amountInNaira / dollarRate;
+    return await transaction_model_1.default.create({
+        ...data,
+        currency,
+        amountInCurrency: amount,
+        amountInNaira,
+        amountInDollar,
+        nairaRateAtTransaction: nairaRate,
+        dollarRateAtTransaction: dollarRate,
+        currencyRateToNgnAtTransaction: conversionRates[currency] || dollarRate,
+        exchangeRateCapturedAt: new Date(),
+    });
 };
 exports.createTransaction = createTransaction;
 const fetchSingleTransactionWithDetails = async (transactionId) => {

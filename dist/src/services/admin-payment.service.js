@@ -42,6 +42,7 @@ const error_1 = require("../errors/error");
 const transaction_model_1 = __importDefault(require("../models/transaction.model"));
 const wallet_model_1 = __importDefault(require("../models/wallet.model"));
 const users_model_1 = __importDefault(require("../models/users.model"));
+const app_config_model_1 = __importDefault(require("../models/app-config.model"));
 const admin_action_model_1 = __importDefault(require("../models/admin-action.model"));
 const transaction_enum_1 = require("../enums/transaction.enum");
 const admin_overview_service_1 = require("./admin-overview.service");
@@ -76,21 +77,68 @@ const comparison = async (match, range, dateField = "createdAt") => {
         percentageChange: (0, admin_overview_service_1.percentageChange)(current.amount, previous.amount),
     };
 };
-const fetchAdminPaymentSummary = async (rangeValue, currencyValue) => {
+const fetchAdminPaymentSummary = async (rangeValue, _currencyValue) => {
     const range = (0, admin_overview_service_1.overviewRange)(rangeValue);
-    const currency = Object.values(transaction_enum_1.WalletEnum).includes(currencyValue)
-        ? currencyValue : transaction_enum_1.WalletEnum.NGN;
+    const currency = transaction_enum_1.WalletEnum.NGN;
+    const appConfig = await app_config_model_1.default.findOne().select("usdToNgnRate gbpToNgnRate eurToNgnRate cadToNgnRate").lean();
+    const currentDollarRate = Number(appConfig?.usdToNgnRate) || 1500;
+    const currentRates = {
+        NGN: 1,
+        USD: currentDollarRate,
+        GBP: Number(appConfig?.gbpToNgnRate) || currentDollarRate,
+        EUR: Number(appConfig?.eurToNgnRate) || currentDollarRate,
+        CAD: Number(appConfig?.cadToNgnRate) || currentDollarRate,
+    };
+    const dualAmountAggregate = async (match, dateField) => {
+        const datedMatch = dateField ? {
+            ...match,
+            [dateField]: { $gte: range.currentStart, $lte: range.currentEnd },
+        } : match;
+        const rows = await transaction_model_1.default.aggregate([
+            { $match: datedMatch },
+            { $group: {
+                    _id: null,
+                    amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
+                    amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+                    count: { $sum: 1 },
+                } },
+        ]);
+        return { amountInNaira: rows[0]?.amountInNaira || 0, amountInDollar: rows[0]?.amountInDollar || 0, count: rows[0]?.count || 0 };
+    };
+    const dualComparison = async (match) => {
+        const [current, previous] = await Promise.all([
+            dualAmountAggregate(match, "createdAt"),
+            (async () => {
+                const rows = await transaction_model_1.default.aggregate([
+                    { $match: { ...match, createdAt: { $gte: range.previousStart, $lt: range.previousEnd } } },
+                    { $group: {
+                            _id: null,
+                            amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
+                            amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+                        } },
+                ]);
+                return rows[0] || { amountInNaira: 0, amountInDollar: 0 };
+            })(),
+        ]);
+        return {
+            currentAmountInNaira: current.amountInNaira,
+            previousAmountInNaira: previous.amountInNaira || 0,
+            currentAmountInDollar: current.amountInDollar,
+            previousAmountInDollar: previous.amountInDollar || 0,
+            percentageChangeInNaira: (0, admin_overview_service_1.percentageChange)(current.amountInNaira, previous.amountInNaira || 0),
+            percentageChangeInDollar: (0, admin_overview_service_1.percentageChange)(current.amountInDollar, previous.amountInDollar || 0),
+        };
+    };
     const escrowMatch = {
-        currency,
         isSettled: false,
         status: { $in: [transaction_enum_1.TransactionEnum.completed, transaction_enum_1.TransactionEnum.processing] },
         $or: [{ jobId: { $exists: true, $ne: null } }, { orderId: { $exists: true, $ne: null } }],
     };
-    const withdrawalMatch = { currency, serviceType: transaction_enum_1.ServiceEnum.withdrawal, status: transaction_enum_1.TransactionEnum.pending };
-    const failedMatch = { currency, status: { $in: [transaction_enum_1.TransactionEnum.failed, transaction_enum_1.TransactionEnum.declined] } };
-    const volumeMatch = { currency, status: transaction_enum_1.TransactionEnum.completed };
-    const [escrow, escrowRecords, walletRows, walletNetRows, pendingWithdrawals, failedTransactions, grossVolume, escrowChange, withdrawalChange, failedChange, volumeChange] = await Promise.all([
-        amountAggregate(transaction_model_1.default, escrowMatch),
+    const withdrawalMatch = { serviceType: transaction_enum_1.ServiceEnum.withdrawal, status: transaction_enum_1.TransactionEnum.pending };
+    const failedMatch = { status: { $in: [transaction_enum_1.TransactionEnum.failed, transaction_enum_1.TransactionEnum.declined] } };
+    const volumeMatch = { status: transaction_enum_1.TransactionEnum.completed };
+    const [escrow, escrowRecords, walletRows, pendingWithdrawals, failedTransactions, grossVolume, escrowChange, withdrawalChange, failedChange, volumeChange] = await Promise.all([
+        dualAmountAggregate(escrowMatch),
         transaction_model_1.default.aggregate([
             { $match: escrowMatch },
             { $project: { recordId: { $ifNull: ["$jobId", "$orderId"] } } },
@@ -98,40 +146,36 @@ const fetchAdminPaymentSummary = async (rangeValue, currencyValue) => {
             { $group: { _id: "$recordId" } },
             { $count: "count" },
         ]),
-        wallet_model_1.default.aggregate([{ $match: { currency } }, { $group: { _id: null, amount: { $sum: "$balance" }, count: { $sum: 1 } } }]),
-        transaction_model_1.default.aggregate([
-            { $match: { currency, status: transaction_enum_1.TransactionEnum.completed, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } } },
+        wallet_model_1.default.aggregate([
             { $group: {
                     _id: null,
-                    credits: { $sum: { $cond: [{ $eq: ["$type", transaction_enum_1.TransactionType.CREDIT] }, "$amount", 0] } },
-                    debits: { $sum: { $cond: [{ $eq: ["$type", transaction_enum_1.TransactionType.DEBIT] }, "$amount", 0] } },
+                    amountInNaira: { $sum: { $multiply: ["$balance", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] } },
+                    amountInDollar: { $sum: { $divide: [{ $multiply: ["$balance", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] } },
+                    count: { $sum: 1 },
                 } },
         ]),
-        amountAggregate(transaction_model_1.default, withdrawalMatch),
-        amountAggregate(transaction_model_1.default, { ...failedMatch, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
-        amountAggregate(transaction_model_1.default, { ...volumeMatch, createdAt: { $gte: range.currentStart, $lte: range.currentEnd } }),
-        comparison(escrowMatch, range),
-        comparison(withdrawalMatch, range),
-        comparison(failedMatch, range),
-        comparison(volumeMatch, range),
+        dualAmountAggregate(withdrawalMatch),
+        dualAmountAggregate(failedMatch, "createdAt"),
+        dualAmountAggregate(volumeMatch, "createdAt"),
+        dualComparison(escrowMatch),
+        dualComparison(withdrawalMatch),
+        dualComparison(failedMatch),
+        dualComparison(volumeMatch),
     ]);
-    const userBalanceAmount = walletRows[0]?.amount || 0;
-    const walletNetChange = (walletNetRows[0]?.credits || 0) - (walletNetRows[0]?.debits || 0);
-    const estimatedPreviousBalance = userBalanceAmount - walletNetChange;
     const userBalance = {
-        amount: userBalanceAmount,
+        amountInNaira: walletRows[0]?.amountInNaira || 0,
+        amountInDollar: walletRows[0]?.amountInDollar || 0,
         wallets: walletRows[0]?.count || 0,
-        estimatedPreviousBalance,
-        change: (0, admin_overview_service_1.percentageChange)(userBalanceAmount, estimatedPreviousBalance),
     };
     return {
         range: range.range,
         currency,
-        totalEscrowBalance: { ...escrow, activeRecords: escrowRecords[0]?.count || 0, change: escrowChange.percentageChange },
+        totalEscrowBalance: { ...escrow, activeRecords: escrowRecords[0]?.count || 0, changeInNaira: escrowChange.percentageChangeInNaira, changeInDollar: escrowChange.percentageChangeInDollar },
         totalUserBalance: userBalance,
-        pendingWithdrawals: { ...pendingWithdrawals, requests: pendingWithdrawals.count, change: withdrawalChange.percentageChange },
-        failedTransactions: { ...failedTransactions, value: failedTransactions.amount, change: failedChange.percentageChange },
-        grossTransactionVolume: { ...grossVolume, change: volumeChange.percentageChange },
+        pendingWithdrawals: { ...pendingWithdrawals, requests: pendingWithdrawals.count, changeInNaira: withdrawalChange.percentageChangeInNaira, changeInDollar: withdrawalChange.percentageChangeInDollar },
+        failedTransactions: { ...failedTransactions, valueInNaira: failedTransactions.amountInNaira, valueInDollar: failedTransactions.amountInDollar, changeInNaira: failedChange.percentageChangeInNaira, changeInDollar: failedChange.percentageChangeInDollar },
+        grossTransactionVolume: { ...grossVolume, changeInNaira: volumeChange.percentageChangeInNaira, changeInDollar: volumeChange.percentageChangeInDollar },
+        currentExchangeRates: { nairaPerNaira: 1, nairaPerDollar: currentDollarRate },
     };
 };
 exports.fetchAdminPaymentSummary = fetchAdminPaymentSummary;
@@ -201,7 +245,13 @@ const serializeAdminPayment = (transaction) => {
         counterparty,
         direction,
         type: transaction.type,
-        amount: transaction.amount,
+        amount: transaction.amountInCurrency ?? transaction.amount,
+        amountInCurrency: transaction.amountInCurrency ?? transaction.amount,
+        amountInNaira: transaction.amountInNaira ?? (transaction.currency === transaction_enum_1.WalletEnum.NGN ? transaction.amount : undefined),
+        amountInDollar: transaction.amountInDollar ?? (transaction.currency === transaction_enum_1.WalletEnum.USD ? transaction.amount : undefined),
+        nairaRateAtTransaction: transaction.nairaRateAtTransaction ?? (transaction.currency === transaction_enum_1.WalletEnum.NGN ? 1 : undefined),
+        dollarRateAtTransaction: transaction.dollarRateAtTransaction,
+        exchangeRateCapturedAt: transaction.exchangeRateCapturedAt,
         currency: transaction.currency || transaction_enum_1.WalletEnum.NGN,
         paymentMethod: transaction.paymentMethod,
         status: transaction.status,

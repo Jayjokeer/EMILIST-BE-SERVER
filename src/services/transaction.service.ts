@@ -5,7 +5,31 @@ import AppConfig from "../models/app-config.model";
 import Wallet from "../models/wallet.model";
 
 export const createTransaction = async (data: any)=>{
-    return await Transaction.create(data);
+    const amount = Number(data.amount);
+    const currency = String(data.currency || WalletEnum.NGN).toUpperCase();
+    const appConfig: any = await AppConfig.findOne().select("usdToNgnRate gbpToNgnRate eurToNgnRate cadToNgnRate").lean();
+    const dollarRate = Number(appConfig?.usdToNgnRate) || 1500;
+    const conversionRates: Record<string, number> = {
+      [WalletEnum.NGN]: 1,
+      [WalletEnum.USD]: dollarRate,
+      GBP: Number(appConfig?.gbpToNgnRate) || dollarRate,
+      EUR: Number(appConfig?.eurToNgnRate) || dollarRate,
+      CAD: Number(appConfig?.cadToNgnRate) || dollarRate,
+    };
+    const nairaRate = 1;
+    const amountInNaira = amount * (conversionRates[currency] || dollarRate);
+    const amountInDollar = amountInNaira / dollarRate;
+    return await Transaction.create({
+      ...data,
+      currency,
+      amountInCurrency: amount,
+      amountInNaira,
+      amountInDollar,
+      nairaRateAtTransaction: nairaRate,
+      dollarRateAtTransaction: dollarRate,
+      currencyRateToNgnAtTransaction: conversionRates[currency] || dollarRate,
+      exchangeRateCapturedAt: new Date(),
+    });
 };
 
 export const fetchSingleTransactionWithDetails = async (transactionId: string) =>{

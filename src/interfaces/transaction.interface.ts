@@ -6,6 +6,13 @@ export interface ITransaction extends Document {
     userId: mongoose.Schema.Types.ObjectId;
     type: TransactionType;
     amount: number;
+    amountInCurrency?: number;
+    amountInNaira?: number;
+    amountInDollar?: number;
+    nairaRateAtTransaction?: number;
+    dollarRateAtTransaction?: number;
+    currencyRateToNgnAtTransaction?: number;
+    exchangeRateCapturedAt?: Date;
     description: string;
     balanceAfter: number;
     dateCompleted: Date;
