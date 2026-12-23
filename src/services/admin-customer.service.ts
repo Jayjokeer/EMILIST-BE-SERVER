@@ -8,6 +8,7 @@ import Project from "../models/project.model";
 import Product from "../models/product.model";
 import Order from "../models/order.model";
 import Transaction from "../models/transaction.model";
+import * as transactionService from "./transaction.service";
 import Subscription from "../models/subscription.model";
 import Plan from "../models/plan.model";
 import Review from "../models/review.model";
@@ -439,7 +440,7 @@ export const adjustCustomerWallet = async (id: string, payload: any, adminId: st
   const balanceBefore = wallet.balance;
   if (!transaction) {
     try {
-      transaction = await Transaction.create({
+      transaction = await transactionService.createTransaction({
         userId, walletId: wallet._id, type: isCredit ? TransactionType.CREDIT : TransactionType.DEBIT,
         amount: payload.amount, description: payload.reason, balanceBefore,
         status: TransactionEnum.pending, reference, paymentMethod: PaymentMethodEnum.wallet,

@@ -1065,14 +1065,23 @@ export const activateLegacyAdminMfaController = catchAsync(async (req: Request, 
 });
 
 export const changeStatusAdmin = catchAsync(async(req: JwtPayload, res: Response)=>{
-    const{status, id} = req.body;
+    const { status, id, adminId } = req.body;
+    const targetAdminId = adminId || id;
+    const normalizedStatus = typeof status === "string" ? status.toLowerCase() : "";
+    const statusMap: Record<string, UserStatus> = {
+      active: UserStatus.active,
+      suspended: UserStatus.suspended,
+      deactivated: UserStatus.deactivated,
+    };
+    const nextStatus = statusMap[normalizedStatus];
+    if (!targetAdminId || !nextStatus) throw new BadRequestError("A valid adminId and status (active, suspended, or deactivated) are required");
 
-    const admin = await adminService.getAdminById(id)
+    const admin = await adminService.getAdminById(String(targetAdminId))
     if(!admin){
         throw new NotFoundError('Admin not found')
     }
 
-    admin.status = status;
+    admin.status = nextStatus;
     await admin.save();
    return successResponse(res,StatusCodes.OK,"Admin status changed");
 });
@@ -1189,8 +1198,8 @@ export const fetchAdminsController = catchAsync(async (req: Request, res: Respon
   const page = Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1;
   const limit = Number.isInteger(limitValue) && limitValue > 0 ? Math.min(limitValue, 100) : 10;
   const search = typeof req.query.search === "string" ? req.query.search : "";
-  const { admins, totalAdmins } = await adminService.fetchAllAdmins(page, limit, search);
-  const data = { admins, totalAdmins, page, totalPages: Math.ceil(totalAdmins / limit) };
+  const { admins, totalAdmins, summary } = await adminService.fetchAllAdmins(page, limit, search);
+  const data = { admins, totalAdmins, summary, page, totalPages: Math.ceil(totalAdmins / limit) };
   return successResponse(res, StatusCodes.OK, data);
 });
 

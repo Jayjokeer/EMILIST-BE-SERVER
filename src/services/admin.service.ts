@@ -53,13 +53,16 @@ export const fetchAllAdmins = async(page: number, limit: number, search: string)
       { status: searchRegex },
     ];
   }
-  const totalAdmins = await Admin.countDocuments(query);
-
-  const admins = await Admin.find(query)
+  const [totalAdmins, activeAdmins, inactiveAdmins, admins] = await Promise.all([
+    Admin.countDocuments(query),
+    Admin.countDocuments({ ...query, status: "Active" }),
+    Admin.countDocuments({ ...query, status: { $ne: "Active" } }),
+    Admin.find(query)
     .select("fullName email mobile department jobTitle permissions isEmailVerified status profileImage role onboardingStatus invitationAcceptedAt mfaEnabled mfaVerifiedAt lastLoginAt createdAt updatedAt")
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(limit)
-    .lean();
-  return { admins, totalAdmins };
+    .lean(),
+  ]);
+  return { admins, totalAdmins, summary: { total: totalAdmins, active: activeAdmins, inactive: inactiveAdmins } };
   };

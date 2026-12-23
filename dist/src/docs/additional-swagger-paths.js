@@ -491,7 +491,7 @@ const routes = [
     { path: '/admin/login', method: 'post', tag: 'new-admin', summary: 'Verify admin credentials and issue an MFA challenge', auth: false, bodyExample: { email: 'admin@example.com', password: 'Password123!' }, successStatus: '200' },
     { path: '/admin/login/mfa', method: 'post', tag: 'new-admin', summary: 'Complete admin sign-in with an authenticator code', auth: false, bodyExample: { challengeToken: 'SHORT_LIVED_CHALLENGE_TOKEN', code: '123456' }, successStatus: '200' },
     { path: '/admin/login/mfa/enroll', method: 'post', tag: 'new-admin', summary: 'Enroll a legacy admin in mandatory MFA and complete sign-in', auth: false, bodyExample: { enrollmentToken: 'SHORT_LIVED_ENROLLMENT_TOKEN', code: '123456' }, successStatus: '200' },
-    { path: '/admin/change-status-admin', method: 'patch', tag: 'Admin', summary: 'Change administrator status (super admin)', bodyExample: { adminId: id, status: 'active' } },
+    { path: '/admin/change-status-admin', method: 'patch', tag: 'Admin', summary: 'Change administrator status (super admin)', bodyExample: { adminId: id, status: 'deactivated' } },
     { path: '/admin/password-reset/request', method: 'post', tag: 'new-admin', summary: 'Email a one-time 30-minute admin password reset link', auth: false, bodyExample: { email: 'admin@example.com' }, successStatus: '200' },
     { path: '/admin/password-reset/{token}', method: 'get', tag: 'new-admin', summary: 'Inspect a password reset link and load safe admin context', auth: false },
     { path: '/admin/password-reset/verify-authenticator', method: 'post', tag: 'new-admin', summary: 'Verify MFA before allowing an admin password reset', auth: false, bodyExample: { token: 'ONE_TIME_EMAIL_TOKEN', code: '123456' }, successStatus: '200' },

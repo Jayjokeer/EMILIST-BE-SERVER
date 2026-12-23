@@ -89,6 +89,18 @@ const fetchAdminPaymentSummary = async (rangeValue, _currencyValue) => {
         EUR: Number(appConfig?.eurToNgnRate) || currentDollarRate,
         CAD: Number(appConfig?.cadToNgnRate) || currentDollarRate,
     };
+    const snapshotCurrencyRate = {
+        $ifNull: ["$currencyRateToNgnAtTransaction", {
+                $ifNull: [{ $switch: {
+                            branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })),
+                            default: 0,
+                        } }, 0],
+            }],
+    };
+    const amountInNairaExpression = { $ifNull: ["$amountInNaira", { $multiply: ["$amount", snapshotCurrencyRate] }] };
+    const amountInDollarExpression = { $ifNull: ["$amountInDollar", {
+                $divide: [amountInNairaExpression, { $ifNull: ["$dollarRateAtTransaction", currentDollarRate] }],
+            }] };
     const dualAmountAggregate = async (match, dateField) => {
         const datedMatch = dateField ? {
             ...match,
@@ -98,8 +110,8 @@ const fetchAdminPaymentSummary = async (rangeValue, _currencyValue) => {
             { $match: datedMatch },
             { $group: {
                     _id: null,
-                    amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
-                    amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+                    amountInNaira: { $sum: amountInNairaExpression },
+                    amountInDollar: { $sum: amountInDollarExpression },
                     count: { $sum: 1 },
                 } },
         ]);
@@ -113,8 +125,8 @@ const fetchAdminPaymentSummary = async (rangeValue, _currencyValue) => {
                     { $match: { ...match, createdAt: { $gte: range.previousStart, $lt: range.previousEnd } } },
                     { $group: {
                             _id: null,
-                            amountInNaira: { $sum: { $ifNull: ["$amountInNaira", { $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }] } },
-                            amountInDollar: { $sum: { $ifNull: ["$amountInDollar", { $divide: [{ $multiply: ["$amount", { $ifNull: [{ $switch: { branches: Object.entries(currentRates).map(([code, rate]) => ({ case: { $eq: ["$currency", code] }, then: rate })), default: 0 } }, 0] }] }, currentDollarRate] }] } },
+                            amountInNaira: { $sum: amountInNairaExpression },
+                            amountInDollar: { $sum: amountInDollarExpression },
                         } },
                 ]);
                 return rows[0] || { amountInNaira: 0, amountInDollar: 0 };
@@ -170,6 +182,7 @@ const fetchAdminPaymentSummary = async (rangeValue, _currencyValue) => {
     return {
         range: range.range,
         currency,
+        amountCurrencies: { amountInNaira: transaction_enum_1.WalletEnum.NGN, amountInDollar: transaction_enum_1.WalletEnum.USD },
         totalEscrowBalance: { ...escrow, activeRecords: escrowRecords[0]?.count || 0, changeInNaira: escrowChange.percentageChangeInNaira, changeInDollar: escrowChange.percentageChangeInDollar },
         totalUserBalance: userBalance,
         pendingWithdrawals: { ...pendingWithdrawals, requests: pendingWithdrawals.count, changeInNaira: withdrawalChange.percentageChangeInNaira, changeInDollar: withdrawalChange.percentageChangeInDollar },
@@ -251,6 +264,7 @@ const serializeAdminPayment = (transaction) => {
         amountInDollar: transaction.amountInDollar ?? (transaction.currency === transaction_enum_1.WalletEnum.USD ? transaction.amount : undefined),
         nairaRateAtTransaction: transaction.nairaRateAtTransaction ?? (transaction.currency === transaction_enum_1.WalletEnum.NGN ? 1 : undefined),
         dollarRateAtTransaction: transaction.dollarRateAtTransaction,
+        currencyRateToNgnAtTransaction: transaction.currencyRateToNgnAtTransaction,
         exchangeRateCapturedAt: transaction.exchangeRateCapturedAt,
         currency: transaction.currency || transaction_enum_1.WalletEnum.NGN,
         paymentMethod: transaction.paymentMethod,

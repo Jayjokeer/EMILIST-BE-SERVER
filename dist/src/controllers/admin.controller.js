@@ -919,12 +919,22 @@ exports.activateLegacyAdminMfaController = (0, error_handler_1.catchAsync)(async
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, { token, admin: adminResponse(admin) });
 });
 exports.changeStatusAdmin = (0, error_handler_1.catchAsync)(async (req, res) => {
-    const { status, id } = req.body;
-    const admin = await adminService.getAdminById(id);
+    const { status, id, adminId } = req.body;
+    const targetAdminId = adminId || id;
+    const normalizedStatus = typeof status === "string" ? status.toLowerCase() : "";
+    const statusMap = {
+        active: user_enums_1.UserStatus.active,
+        suspended: user_enums_1.UserStatus.suspended,
+        deactivated: user_enums_1.UserStatus.deactivated,
+    };
+    const nextStatus = statusMap[normalizedStatus];
+    if (!targetAdminId || !nextStatus)
+        throw new error_1.BadRequestError("A valid adminId and status (active, suspended, or deactivated) are required");
+    const admin = await adminService.getAdminById(String(targetAdminId));
     if (!admin) {
         throw new error_1.NotFoundError('Admin not found');
     }
-    admin.status = status;
+    admin.status = nextStatus;
     await admin.save();
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, "Admin status changed");
 });
@@ -1026,8 +1036,8 @@ exports.fetchAdminsController = (0, error_handler_1.catchAsync)(async (req, res)
     const page = Number.isInteger(pageValue) && pageValue > 0 ? pageValue : 1;
     const limit = Number.isInteger(limitValue) && limitValue > 0 ? Math.min(limitValue, 100) : 10;
     const search = typeof req.query.search === "string" ? req.query.search : "";
-    const { admins, totalAdmins } = await adminService.fetchAllAdmins(page, limit, search);
-    const data = { admins, totalAdmins, page, totalPages: Math.ceil(totalAdmins / limit) };
+    const { admins, totalAdmins, summary } = await adminService.fetchAllAdmins(page, limit, search);
+    const data = { admins, totalAdmins, summary, page, totalPages: Math.ceil(totalAdmins / limit) };
     return (0, success_response_1.successResponse)(res, http_status_codes_1.StatusCodes.OK, data);
 });
 exports.adminReportsController = (0, error_handler_1.catchAsync)(async (req, res) => {
